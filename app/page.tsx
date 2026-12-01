@@ -1,18 +1,19 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Compass, Footprints, Car, List, LocateFixed, MapPin, Navigation, PanelRightClose, PanelRightOpen, Plus, RotateCcw, Search, Send, Sparkles, Square, Volume2, X, Delete } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import type { Catalog, Place, Route, RouteRequest, Suggestion } from './map-types';
+import type { AssistantMood, Catalog, ChatApiResponse, JourneyState, MapSpotlight, Place, QuickReply, Route, RoutePreview, RouteRequest, Suggestion } from './map-types';
 import { minutes, routeUrl, sectors } from './map-types';
 import { placeIconComponent } from './place-icons';
 import { ColbunCoffeeIcon, ColbunMapIcon } from './colbun-icons';
 import { normalize } from './data';
-import { track } from '../lib/metrics';
+import { getSessionKey, rotateSessionKey, track } from '../lib/metrics';
 import WeatherCard from './weather-card';
-import QuibarAssistant from './quibar-assistant';
+import QuibarAssistant, { type AssistantEntry } from './quibar-assistant';
 import './map-experience.css';
 
 const TerritoryMap = lazy(()=>import('./territory-map'));
 const initial:Catalog={places:[],sectors:[...sectors],bounds:[-72.2,-38.05,-71.35,-37.55],station:{name:'Tótem Quíbar',configured:false,latitude:null,longitude:null}};
+const prefersReducedMotion=()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 type Message={text:string;role:'assistant'|'user';keys:string[]};
 type PanelTab='places'|'route'|'chat';
 
@@ -26,30 +27,121 @@ export default function Home(){
   const [qr,setQr]=useState(false),[speaking,setSpeaking]=useState(false),[voiceError,setVoiceError]=useState(''),[resetKey,setResetKey]=useState(0);
   const [mapView,setMapView]=useState<'nearby'|'circuit'>('nearby');
   const [chatInput,setChatInput]=useState(''),[messages,setMessages]=useState<Message[]>([]),[chatBusy,setChatBusy]=useState(false),[keyboard,setKeyboard]=useState<'search'|'chat'|null>(null);
+  const [assistantOpen,setAssistantOpen]=useState(false),[assistantEntries,setAssistantEntries]=useState<AssistantEntry[]>([]),[quickReplies,setQuickReplies]=useState<QuickReply[]>([]),[journey,setJourney]=useState<JourneyState|null>(null);
+  const [spotlight,setSpotlight]=useState<MapSpotlight|null>(null),[previewRoute,setPreviewRoute]=useState<RoutePreview|null>(null),[assistantMood,setAssistantMood]=useState<AssistantMood>('idle'),[assistantNarrationId,setAssistantNarrationId]=useState('');
   const routeAbort=useRef<AbortController|null>(null),chatAbort=useRef<AbortController|null>(null),voiceAbort=useRef<AbortController|null>(null);
+  const stepTimers=useRef<ReturnType<typeof setTimeout>[]>([]),entrySeq=useRef(0);
   const audio=useRef<HTMLAudioElement|null>(null),audioUrl=useRef(''),alive=useRef(true);
   const selected=catalog.places.find(p=>p.key===selectedKey)??null;
   const visible=useMemo(()=>catalog.places.filter(p=>(sector==='Todos'||p.sector===sector)&&(kind==='Todos'||p.kind===kind)&&(!query.trim()||normalize(`${p.name} ${p.category} ${p.summary} ${p.sector}`).includes(normalize(query.trim())))),[catalog.places,sector,kind,query]);
-  const mapPlaces=useMemo(()=>{const keys=new Set([selectedKey,...suggestions.map(s=>s.place.key),...(route?.stops.map(p=>p.key)??[]),route?.destination.key]);return catalog.places.filter(p=>visible.includes(p)||keys.has(p.key));},[visible,catalog.places,selectedKey,suggestions,route]);
+  const mapPlaces=useMemo(()=>{const keys=new Set([selectedKey,spotlight?.key,previewRoute?.destination_key,previewRoute?.candidate_stop_key,...suggestions.map(s=>s.place.key),...(route?.stops.map(p=>p.key)??[]),route?.destination.key]);return catalog.places.filter(p=>visible.includes(p)||keys.has(p.key));},[visible,catalog.places,selectedKey,spotlight,previewRoute,suggestions,route]);
+  const clearStepTimers=useCallback(()=>{for(const t of stepTimers.current)clearTimeout(t);stepTimers.current=[];},[]);
   const stopAudio=useCallback(()=>{voiceAbort.current?.abort();voiceAbort.current=null;audio.current?.pause();audio.current=null;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current='';setSpeaking(false);},[]);
   const clearRoute=useCallback(()=>{routeAbort.current?.abort();routeAbort.current=null;stopAudio();setRoute(null);setRequest(null);setSuggestions([]);setNarration({text:'',id:'',mode:'basico'});setRouteError('');setBusy(false);setSuggesting(false);setQr(false);setVoiceError('');},[stopAudio]);
-  const reset=useCallback(()=>{clearRoute();chatAbort.current?.abort();chatAbort.current=null;setSelectedKey(null);setSector('Todos');setKind('Todos');setQuery('');setList(true);setPanelOpen(true);setPanelTab('places');setProfile('walking');setMessages([]);setChatInput('');setChatBusy(false);setKeyboard(null);setMapView('nearby');setResetKey(n=>n+1);},[clearRoute]);
+  const reset=useCallback((reason?:'TIMEOUT_INACTIVIDAD'|'RESET_MANUAL')=>{if(reason){track(reason,undefined,{panel:'map_hud'});rotateSessionKey();}clearStepTimers();clearRoute();chatAbort.current?.abort();chatAbort.current=null;setSelectedKey(null);setSector('Todos');setKind('Todos');setQuery('');setList(true);setPanelOpen(true);setPanelTab('places');setProfile('walking');setMessages([]);setChatInput('');setChatBusy(false);setKeyboard(null);setAssistantOpen(false);setAssistantEntries([]);setQuickReplies([]);setJourney(null);setSpotlight(null);setPreviewRoute(null);setAssistantMood('idle');setAssistantNarrationId('');setMapView('nearby');setResetKey(n=>n+1);},[clearRoute,clearStepTimers]);
 
-  useEffect(()=>{alive.current=true;const controller=new AbortController();let inFlight=false;async function refresh(){if(inFlight||document.hidden)return;inFlight=true;try{const response=await fetch('/api/quibar/places',{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error();const data:Catalog=await response.json();if(!Array.isArray(data.places))throw Error();data.places=data.places.filter(p=>!('status'in p)||p.status==='Aprobado');if(!controller.signal.aborted){setCatalog(data);setError('');}}catch{if(!controller.signal.aborted){setCatalog(initial);setError('El catálogo local no está disponible. Estamos intentando reconectar.');}}finally{inFlight=false;if(!controller.signal.aborted)setReady(true);}}void refresh();const timer=setInterval(refresh,5000);return()=>{alive.current=false;controller.abort();clearInterval(timer);routeAbort.current?.abort();chatAbort.current?.abort();voiceAbort.current?.abort();audio.current?.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);};},[]);
+  useEffect(()=>{alive.current=true;const controller=new AbortController();let inFlight=false;async function refresh(){if(inFlight||document.hidden)return;inFlight=true;try{const response=await fetch('/api/quibar/places',{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error();const data:Catalog=await response.json();if(!Array.isArray(data.places))throw Error();data.places=data.places.filter(p=>!('status'in p)||p.status==='Aprobado');if(!controller.signal.aborted){setCatalog(data);setError('');}}catch{if(!controller.signal.aborted){setCatalog(initial);setError('El catálogo local no está disponible. Estamos intentando reconectar.');}}finally{inFlight=false;if(!controller.signal.aborted)setReady(true);}}void refresh();const timer=setInterval(refresh,5000);return()=>{alive.current=false;clearStepTimers();controller.abort();clearInterval(timer);routeAbort.current?.abort();chatAbort.current?.abort();voiceAbort.current?.abort();audio.current?.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);};},[clearStepTimers]);
 
-  useEffect(()=>{if(!ready)return;const current=new Map(catalog.places.map(p=>[p.key,p]));if(selectedKey&&!current.has(selectedKey))setSelectedKey(null);if(request&&[request.destination,...request.stops].some(key=>!current.get(key)?.located)){clearRoute();setRouteError('Un lugar cambió o ya no está disponible. Selecciona otro destino.');}else if(route&&[route.destination,...route.stops,...suggestions.map(s=>s.place)].some(old=>JSON.stringify(current.get(old.key))!==JSON.stringify(old))){clearRoute();setRouteError('La información de un lugar cambió. Vuelve a calcular el recorrido.');}else if(route&&(route.origin.latitude!==catalog.station.latitude||route.origin.longitude!==catalog.station.longitude)){clearRoute();setRouteError('La ubicación del tótem cambió. Vuelve a calcular la ruta.');}setSuggestions(s=>s.filter(p=>current.get(p.place.key)?.located));setMessages(m=>m.filter(message=>message.keys.every(k=>current.has(k))));},[catalog,ready]);
+  useEffect(()=>{if(!ready)return;const current=new Map(catalog.places.map(p=>[p.key,p]));if(selectedKey&&!current.has(selectedKey))setSelectedKey(null);if(spotlight&&!current.has(spotlight.key))setSpotlight(null);if(previewRoute&&(!current.get(previewRoute.destination_key)?.located||!current.get(previewRoute.candidate_stop_key)?.located))setPreviewRoute(null);if(journey?.destination_key&&!current.has(journey.destination_key))setJourney(null);if(request&&[request.destination,...request.stops].some(key=>!current.get(key)?.located)){clearRoute();setRouteError('Un lugar cambió o ya no está disponible. Selecciona otro destino.');}else if(route&&[route.destination,...route.stops,...suggestions.map(s=>s.place)].some(old=>JSON.stringify(current.get(old.key))!==JSON.stringify(old))){clearRoute();setRouteError('La información de un lugar cambió. Vuelve a calcular el recorrido.');}else if(route&&(route.origin.latitude!==catalog.station.latitude||route.origin.longitude!==catalog.station.longitude)){clearRoute();setRouteError('La ubicación del tótem cambió. Vuelve a calcular la ruta.');}setSuggestions(s=>s.filter(p=>current.get(p.place.key)?.located));setMessages(m=>m.filter(message=>message.keys.every(k=>current.has(k))));setAssistantEntries(e=>e.filter(entry=>!entry.placeKey||current.has(entry.placeKey)));},[catalog,ready]);
 
-  useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const restart=()=>{clearTimeout(timer);timer=setTimeout(reset,60000);};for(const type of ['pointerdown','keydown','input','touchstart'])window.addEventListener(type,restart);restart();return()=>{clearTimeout(timer);for(const type of ['pointerdown','keydown','input','touchstart'])window.removeEventListener(type,restart);};},[reset]);
+  useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const restart=()=>{clearTimeout(timer);timer=setTimeout(()=>reset('TIMEOUT_INACTIVIDAD'),60000);};for(const type of ['pointerdown','keydown','input','touchstart'])window.addEventListener(type,restart);restart();return()=>{clearTimeout(timer);for(const type of ['pointerdown','keydown','input','touchstart'])window.removeEventListener(type,restart);};},[reset]);
 
-  function selectPlace(place:Place){if(route&&route.destination.key!==place.key)clearRoute();setSelectedKey(place.key);setPanelOpen(true);setPanelTab('places');setKeyboard(null);setVoiceError('');if(place.kind==='business')track('CLICK_FICHA',place.id);}
+  function selectPlace(place:Place){if(route&&route.destination.key!==place.key)clearRoute();setSelectedKey(place.key);setPanelOpen(true);setPanelTab('places');setKeyboard(null);setVoiceError('');track('CLICK_FICHA',place.kind==='business'?place.id:undefined,{placeKey:place.key,panel:'places'});}
 
   async function json<T>(path:string,body:unknown,signal:AbortSignal):Promise<T>{const response=await fetch('/api/quibar'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,cache:'no-store'});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(typeof data.detail==='string'?data.detail:'No pudimos completar la solicitud. Vuelve a intentar.');}return response.json();}
 
-  async function calculate(data:RouteRequest){clearRoute();setBusy(true);setPanelOpen(true);setPanelTab('route');setKeyboard(null);const controller=new AbortController();routeAbort.current=controller;const timeout=setTimeout(()=>controller.abort(),25000);try{const result=await json<Route>('/routes',data,controller.signal);if(routeAbort.current!==controller)return;setRoute(result);setRequest(data);setNarration({text:result.text,id:result.narration_id,mode:'basico'});setBusy(false);setSuggesting(true);const options=await json<{suggestions:Suggestion[];text:string;narration_id:string}>('/routes/suggestions',data,controller.signal);if(routeAbort.current!==controller)return;setSuggestions(options.suggestions);setNarration({text:options.text,id:options.narration_id,mode:'basico'});setSuggesting(false);if(options.suggestions.length){const fallback=result.text+' En el camino puedes conocer '+options.suggestions.map(p=>p.place.name).join(', ')+'. Añade una parada si te interesa.';setNarration({text:options.text||fallback,id:options.narration_id,mode:'basico'});try{const spoken=await json<{text:string;narration_id:string;mode:string}>('/routes/narration',{...data,suggestions:options.suggestions.map(p=>p.place.key)},controller.signal);if(routeAbort.current===controller){stopAudio();setNarration({text:spoken.text,id:spoken.narration_id,mode:spoken.mode});}}catch{/* The route and deterministic suggestions remain available. */}}}catch(e){if(routeAbort.current===controller){setRouteError(controller.signal.aborted?'El cálculo tardó demasiado. Intenta nuevamente.':(e as Error).message);}}finally{clearTimeout(timeout);if(routeAbort.current===controller){setBusy(false);setSuggesting(false);}}}
+  async function calculate(data:RouteRequest){clearRoute();setBusy(true);setPanelOpen(true);setPanelTab('route');setKeyboard(null);const controller=new AbortController();routeAbort.current=controller;const timeout=setTimeout(()=>controller.abort(),25000);const sk=getSessionKey();try{const result=await json<Route>('/routes',{...data,session_key:sk},controller.signal);if(routeAbort.current!==controller)return;setRoute(result);setRequest(data);setNarration({text:result.text,id:result.narration_id,mode:'basico'});setBusy(false);setSuggesting(true);const options=await json<{suggestions:Suggestion[];text:string;narration_id:string}>('/routes/suggestions',{...data,session_key:sk},controller.signal);if(routeAbort.current!==controller)return;setSuggestions(options.suggestions);setNarration({text:options.text,id:options.narration_id,mode:'basico'});setSuggesting(false);if(options.suggestions.length){const fallback=result.text+' En el camino puedes conocer '+options.suggestions.map(p=>p.place.name).join(', ')+'. Añade una parada si te interesa.';setNarration({text:options.text||fallback,id:options.narration_id,mode:'basico'});try{const spoken=await json<{text:string;narration_id:string;mode:string}>('/routes/narration',{...data,session_key:sk,suggestions:options.suggestions.map(p=>p.place.key)},controller.signal);if(routeAbort.current===controller){stopAudio();setNarration({text:spoken.text,id:spoken.narration_id,mode:spoken.mode});}}catch{/* The route and deterministic suggestions remain available. */}}}catch(e){if(routeAbort.current===controller){setRouteError(controller.signal.aborted?'El cálculo tardó demasiado. Intenta nuevamente.':(e as Error).message);}}finally{clearTimeout(timeout);if(routeAbort.current===controller){setBusy(false);setSuggesting(false);}}}
 
-  async function listen(){if(speaking){stopAudio();return;}if(!narration.id)return;stopAudio();setVoiceError('');setSpeaking(true);const controller=new AbortController();voiceAbort.current=controller;try{const response=await fetch('/api/quibar/routes/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({narration_id:narration.id}),signal:controller.signal});if(!response.ok)throw Error();const blob=await response.blob();if(voiceAbort.current!==controller)return;audioUrl.current=URL.createObjectURL(blob);audio.current=new Audio(audioUrl.current);audio.current.onended=stopAudio;audio.current.onerror=()=>{stopAudio();setVoiceError('No pudimos reproducir la voz. Puedes leer el mensaje.');};await audio.current.play();}catch{if(!controller.signal.aborted){stopAudio();setVoiceError('La voz no está disponible. Puedes seguir leyendo y usando el mapa.');}}}
+  async function listen(customId?:string){const targetId=customId??narration.id;if(speaking){stopAudio();return;}if(!targetId)return;stopAudio();setVoiceError('');setSpeaking(true);const controller=new AbortController();voiceAbort.current=controller;try{const response=await fetch('/api/quibar/routes/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({narration_id:targetId,session_key:getSessionKey()}),signal:controller.signal});if(!response.ok)throw Error();const blob=await response.blob();if(voiceAbort.current!==controller)return;audioUrl.current=URL.createObjectURL(blob);audio.current=new Audio(audioUrl.current);audio.current.onended=stopAudio;audio.current.onerror=()=>{stopAudio();setVoiceError('No pudimos reproducir la voz. Puedes leer el mensaje.');};await audio.current.play();}catch{if(!controller.signal.aborted){stopAudio();setVoiceError('La voz no está disponible. Puedes seguir leyendo y usando el mapa.');}}}
 
-  async function ask(){const text=chatInput.trim();if(!text||chatBusy)return;chatAbort.current?.abort();const controller=new AbortController();chatAbort.current=controller;setPanelOpen(true);setPanelTab('chat');setMessages(m=>[...m,{role:'user',text,keys:[]}]);setChatInput('');setChatBusy(true);setKeyboard(null);const timeout=setTimeout(()=>controller.abort(),12000);try{const data=await json<{reply:string;matches:{id:string}[]}>('/chat',{query:text,scope:'circuit',context_ids:messages.at(-1)?.keys??[],history:messages.slice(-4).map(m=>({role:m.role,content:m.text.slice(0,300)}))},controller.signal);if(chatAbort.current===controller)setMessages(m=>[...m,{role:'assistant',text:data.reply,keys:data.matches.map(p=>p.id)}]);}catch{if(chatAbort.current===controller)setMessages(m=>[...m,{role:'assistant',text:'Puedes seguir explorando los lugares del mapa mientras recuperamos la conexión con Quíbar.',keys:[]}]);}finally{clearTimeout(timeout);if(chatAbort.current===controller)setChatBusy(false);}}
+  function focusPlaceOnMap(placeKey:string){const target=catalog.places.find(p=>p.key===placeKey);if(!target)return;setSpotlight({key:target.key,label:target.name,role:'destination'});setAssistantMood('pointing');}
+
+  function handleQuickReply(chip:QuickReply){
+    if(chip.kind==='prompt'){void ask(chip.query??chip.label);return;}
+    if(chip.kind==='open_place'&&chip.place_key){const target=catalog.places.find(p=>p.key===chip.place_key);if(target){setAssistantOpen(false);setSpotlight(null);setPreviewRoute(null);selectPlace(target);}return;}
+    if(chip.kind==='confirm_stop'){
+      const destination=journey?.destination_key??previewRoute?.destination_key;
+      const stops=chip.stop_order??previewRoute?.stop_order??[];
+      if(destination){
+        const stopPlace=chip.place_key?catalog.places.find(p=>p.key===chip.place_key):null;
+        if(stopPlace)track('PARADA_CONFIRMADA',stopPlace.kind==='business'?stopPlace.id:undefined,{placeKey:stopPlace.key,panel:'chat',profile});
+        clearStepTimers();setPreviewRoute(null);setSpotlight(null);setAssistantOpen(false);setAssistantMood('happy');
+        void calculate({destination,profile,stops});
+      }
+      return;
+    }
+    if(chip.kind==='confirm_route'){
+      const destination=chip.place_key??journey?.destination_key;
+      if(destination){clearStepTimers();setPreviewRoute(null);setSpotlight(null);setAssistantOpen(false);setAssistantMood('happy');void calculate({destination,profile,stops:[]});}
+    }
+  }
+
+  async function ask(textOverride?:string){
+    const text=(textOverride??chatInput).trim();
+    if(!text||chatBusy)return;
+    clearStepTimers();
+    chatAbort.current?.abort();
+    const controller=new AbortController();
+    chatAbort.current=controller;
+    const userEntryId=`u-${++entrySeq.current}`;
+    setMessages(m=>[...m,{role:'user',text,keys:[]}]);
+    setAssistantEntries(e=>[...e,{id:userEntryId,role:'user',text}]);
+    setQuickReplies([]);
+    setChatInput('');
+    setChatBusy(true);
+    setKeyboard(null);
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+      const data=await json<ChatApiResponse>('/chat',{
+        query:text,
+        scope:'circuit',
+        session_key:getSessionKey(),
+        context_ids:messages.at(-1)?.keys??[],
+        history:messages.slice(-4).map(m=>({role:m.role,content:m.text.slice(0,300)})),
+        journey:journey?{...journey,profile}:null,
+      },controller.signal);
+      if(chatAbort.current!==controller)return;
+      setMessages(m=>[...m,{role:'assistant',text:data.reply,keys:data.matches.map(p=>p.id)}]);
+      if(data.journey!==undefined)setJourney(data.journey);
+      setAssistantNarrationId(data.narration_id??'');
+      const steps=data.steps?.length?data.steps:[{text:data.reply,focus_place_key:data.matches[0]?.id??null,highlight_keys:data.matches.map(m=>m.id),action:'info' as const,mood:'presenting' as const}];
+      const applyStep=(step:typeof steps[number],isLast:boolean)=>{
+        const entryId=`a-${++entrySeq.current}`;
+        setAssistantEntries(e=>[...e,{id:entryId,role:'assistant',text:step.text,placeKey:step.focus_place_key,action:step.action}]);
+        setAssistantMood(step.mood);
+        if(step.focus_place_key){
+          const target=catalog.places.find(p=>p.key===step.focus_place_key);
+          setSpotlight({key:step.focus_place_key,label:target?.name,role:step.action==='suggest_stop'||step.action==='preview_detour'?'stop':'destination'});
+        }
+        if(isLast){
+          setPreviewRoute(data.route_preview??null);
+          setQuickReplies(data.quick_replies??[]);
+        }
+      };
+      if(steps.length===1||prefersReducedMotion()){
+        setPreviewRoute(null);
+        steps.forEach((step,idx)=>applyStep(step,idx===steps.length-1));
+      }else{
+        setPreviewRoute(null);
+        applyStep(steps[0],false);
+        steps.slice(1).forEach((step,offset)=>{
+          const timer=setTimeout(()=>{
+            if(alive.current)applyStep(step,offset===steps.length-2);
+          },(offset+1)*1300);
+          stepTimers.current.push(timer);
+        });
+      }
+    }catch{
+      if(chatAbort.current===controller){
+        const fallback='Puedes seguir explorando los lugares del mapa mientras recuperamos la conexión con Quíbar.';
+        setMessages(m=>[...m,{role:'assistant',text:fallback,keys:[]}]);
+        setAssistantEntries(e=>[...e,{id:`a-${++entrySeq.current}`,role:'assistant',text:fallback,action:'info'}]);
+      }
+    }finally{
+      clearTimeout(timeout);
+      if(chatAbort.current===controller)setChatBusy(false);
+    }
+  }
 
   return <main className="map-app">
     <header className="map-header">
@@ -58,7 +150,7 @@ export default function Home(){
         <p>Comercios, miradores y rutas locales</p>
       </div>
       <div className="map-header-actions">
-        <button className="map-reset" aria-label="Volver al inicio" onClick={reset}><RotateCcw size={18}/><span>Volver al inicio</span></button>
+        <button className="map-reset" aria-label="Volver al inicio" onClick={()=>reset('RESET_MANUAL')}><RotateCcw size={18}/><span>Volver al inicio</span></button>
         <a href="/" className="map-brand" aria-label="Colbún inicio"><img src="/brand/colbun-imagotipo.svg" alt="Colbún, Transforma, Impulsa, Sueña" className="map-brand-logo"/></a>
       </div>
     </header>
@@ -68,7 +160,7 @@ export default function Home(){
       <section className="map-workspace" aria-label="Explorar el circuito">
         <div className="map-canvas">
           <Suspense fallback={<div className="map-loading" role="status">Preparando el mapa del circuito…</div>}>
-            <TerritoryMap catalog={catalog} places={mapPlaces} selected={selectedKey} route={route} suggested={suggestions.map(p=>p.place.key)} resetKey={resetKey} view={mapView} onSelect={selectPlace}/>
+            <TerritoryMap catalog={catalog} places={mapPlaces} selected={selectedKey} route={route} suggested={suggestions.map(p=>p.place.key)} spotlight={spotlight} previewRoute={previewRoute} resetKey={resetKey} view={mapView} onSelect={selectPlace}/>
           </Suspense>
 
           <div className="map-hud-top">
@@ -93,29 +185,43 @@ export default function Home(){
               </button>}
             </div>
             <div className="sector-tabs" aria-label="Filtrar por sector">
-              {['Todos',...sectors].map(s=><button key={s} aria-label={s==='Todos'?'Todo el circuito':s} aria-pressed={s===sector} onClick={()=>{setSector(s);setKeyboard(null);}}>{s==='Todos'?<><span className="sector-long">Todo el circuito</span><span className="sector-short">Todos</span></>:s}</button>)}
+              {['Todos',...sectors].map(s=><button key={s} aria-label={s==='Todos'?'Todo el circuito':s} aria-pressed={s===sector} onClick={()=>{setSector(s);setKeyboard(null);if(s!=='Todos')track('FILTRO_SECTOR',undefined,{panel:'map_hud'});}}>{s==='Todos'?<><span className="sector-long">Todo el circuito</span><span className="sector-short">Todos</span></>:s}</button>)}
             </div>
           </div>
 
           <WeatherCard/>
 
           <QuibarAssistant
-  key={resetKey}
-  thinking={chatBusy || busy || suggesting}
-  speaking={speaking}
-  routeReady={!!route}
-  selected={!!selected}
-  chatOpen={panelOpen && panelTab === 'chat'}
-  hidden={!!keyboard || qr}
-  onOpen={() => {
-    setPanelOpen(true);
-    setPanelTab('chat');
-    setKeyboard(null);
-    requestAnimationFrame(() =>
-      document.getElementById('tab-chat')?.focus()
-    );
-  }}
-/>
+            key={resetKey}
+            open={assistantOpen}
+            thinking={chatBusy || busy || suggesting}
+            speaking={speaking}
+            routeReady={!!route}
+            selected={!!selected}
+            mood={assistantMood}
+            hidden={qr || (keyboard === 'search')}
+            keyboardOpen={keyboard === 'chat'}
+            ready={ready}
+            disabled={!!error}
+            entries={assistantEntries}
+            quickReplies={quickReplies}
+            places={catalog.places}
+            input={chatInput}
+            narrationId={assistantNarrationId}
+            onInputChange={setChatInput}
+            onFocusKeyboard={() => setKeyboard('chat')}
+            onSend={(text) => void ask(text)}
+            onQuickReply={handleQuickReply}
+            onFocusPlace={focusPlaceOnMap}
+            onListen={() => void listen(assistantNarrationId)}
+            onToggle={(nextOpen) => {
+              setAssistantOpen(nextOpen);
+              if (nextOpen) {
+                setPanelOpen(false);
+                setKeyboard(null);
+              }
+            }}
+          />
 
           <div className="map-footer">
             <span><MapPin size={14}/> Circuito Angostura</span>
@@ -202,7 +308,7 @@ export default function Home(){
             {(route.destination.demo||route.stops.some(p=>p.demo))&&<p className="travel-note">Recorrido de demostración: incluye lugares ficticios.</p>}
             <ol className="route-stops">
               <li><span className="stop-dot">O</span>{route.origin.name}</li>
-              {route.stops.map((p,i)=><li key={p.key}><span className="stop-dot">{i+1}</span>{p.name}<button aria-label={'Quitar parada '+p.name} onClick={()=>request&&void calculate({...request,stops:request.stops.filter(key=>key!==p.key)})}><X size={18}/></button></li>)}
+              {route.stops.map((p,i)=><li key={p.key}><span className="stop-dot">{i+1}</span>{p.name}<button aria-label={'Quitar parada '+p.name} onClick={()=>{if(request){track('PARADA_REMOVIDA',p.kind==='business'?p.id:undefined,{placeKey:p.key,panel:'route',profile:request.profile});void calculate({...request,stops:request.stops.filter(key=>key!==p.key)});}}}><X size={18}/></button></li>)}
               <li><span className="stop-dot">D</span>{route.destination.name}</li>
             </ol>
             <details className="route-directions">
@@ -224,7 +330,7 @@ export default function Home(){
               {s.place.demo&&<span className="demo-label">{s.place.kind==='business'?'Negocio ficticio de demostración':'Lugar ficticio de demostración'}</span>}
               <span>{s.place.category}, {s.place.sector}</span>
               <p>{s.place.summary}</p>
-              <button disabled={busy} onClick={()=>request&&void calculate({...request,stops:s.stop_order})}><Plus size={18}/> Añadir parada <small>+{minutes(s.extra_duration_s)}</small></button>
+              <button disabled={busy} onClick={()=>{if(request){track('PARADA_CONFIRMADA',s.place.kind==='business'?s.place.id:undefined,{placeKey:s.place.key,panel:'route',profile:request.profile});void calculate({...request,stops:s.stop_order});}}}><Plus size={18}/> Añadir parada <small>+{minutes(s.extra_duration_s)}</small></button>
             </article>)}
           </section>:<div className="places-empty">
             <Navigation size={34}/>

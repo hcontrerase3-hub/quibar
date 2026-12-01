@@ -7,7 +7,7 @@ import { BusinessLocation } from "./business-detail";
 import { routeUrl } from "./map-types";
 import { asBusiness } from "./data";
 
-vi.mock("./territory-map", () => ({ default: ({ view, resetKey }: { view: string; resetKey: number }) => <div aria-label="Mapa del circuito" data-view={view} data-reset-key={resetKey} /> }));
+vi.mock("./territory-map", () => ({ default: ({ view, resetKey, spotlight, previewRoute }: { view: string; resetKey: number; spotlight?: { key: string } | null; previewRoute?: { candidate_stop_key: string } | null }) => <div aria-label="Mapa del circuito" data-view={view} data-reset-key={resetKey} data-spotlight={spotlight?.key ?? ""} data-preview-stop={previewRoute?.candidate_stop_key ?? ""} /> }));
 vi.mock("leaflet", () => ({ default: {
   map: () => { const map = { setView: () => map, setMinZoom: () => map, setMaxZoom: () => map, invalidateSize: () => {}, remove: () => {} }; return map; },
   circleMarker: () => ({ addTo: () => {} }),
@@ -268,4 +268,73 @@ test("las pestañas del panel vinculan tabpanel y permiten navegar con flechas",
   fireEvent.keyDown(placesTab, { key: "ArrowRight" });
   expect(routeTab.getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-route");
+});
+
+test("el asistente flotante de Quíbar colapsa el panel, guía el mapa en dos turnos y confirma el desvío", async () => {
+  const camping = { ...place, key: "business:camping", id: "camping", name: "Camping Huequecura", category: "Alojamiento" };
+  const burger = { ...place, key: "business:burger", id: "burger", name: "Hamburguesería Angostura", category: "Gastronomía" };
+  const routeCalls: unknown[] = [];
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit = {}) => {
+    const body = options.body ? JSON.parse(String(options.body)) : {};
+    if (url.endsWith("/places")) return response({ ...catalog, places: [camping, burger] });
+    if (url.endsWith("/chat") && !body.journey) {
+      return response({
+        reply: "Genial, tienes Camping Huequecura.",
+        matches: [{ id: camping.key, name: camping.name, category: camping.category, commune: camping.commune }],
+        mode: "basico",
+        elapsed_ms: 15,
+        steps: [
+          { text: "Genial, tienes «Camping Huequecura» en Huequecura.", focus_place_key: camping.key, highlight_keys: [camping.key], action: "focus_place", mood: "pointing" },
+        ],
+        quick_replies: [{ label: "Prefiero una hamburguesería", kind: "prompt", query: "prefiero una hamburguesería" }],
+        journey: { destination_key: camping.key, stops: [], profile: "walking", suggested_keys: [], rejected_keys: [] },
+      });
+    }
+    if (url.endsWith("/chat") && body.journey) {
+      return response({
+        reply: "Puedes ir a Hamburguesería Angostura si te vas por este camino (+4 min).",
+        matches: [{ id: burger.key, name: burger.name, category: burger.category, commune: burger.commune }],
+        mode: "basico",
+        elapsed_ms: 18,
+        steps: [
+          { text: "Puedes ir a «Hamburguesería Angostura» si te vas por este camino (+4 min).", focus_place_key: burger.key, highlight_keys: [camping.key, burger.key], action: "preview_detour", mood: "pointing" },
+        ],
+        route_preview: {
+          geometry: { type: "LineString", coordinates: [[-72.02, -37.67], [-71.89, -37.74]] },
+          distance_m: 2200, duration_s: 840, extra_duration_s: 240,
+          destination_key: camping.key, candidate_stop_key: burger.key, stop_order: [burger.key], profile: "walking",
+        },
+        quick_replies: [{ label: "Confirmar este camino (+4 min)", kind: "confirm_stop", place_key: burger.key, stop_order: [burger.key] }],
+        journey: { destination_key: camping.key, stops: [], profile: "walking", suggested_keys: [burger.key], rejected_keys: [] },
+      });
+    }
+    if (url.endsWith("/routes")) {
+      routeCalls.push(body);
+      return response({ ...route, destination: camping, stops: [burger] });
+    }
+    if (url.endsWith("/suggestions")) return response({ suggestions: [], text: "Ruta confirmada", narration_id: "ok-narration" });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  const map = await screen.findByLabelText("Mapa del circuito");
+  await userEvent.click(screen.getByRole("button", { name: "Abrir asistente virtual Quíbar" }));
+  expect(screen.getByRole("region", { name: "Conversación interactiva con Quíbar" })).toBeTruthy();
+
+  const input = screen.getByLabelText("Pregúntale a Quíbar", { selector: "#quibar-dock-input" });
+  fireEvent.change(input, { target: { value: "quiero acampar por huequecura" } });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar pregunta a Quíbar" }));
+  await screen.findByText(/Genial, tienes «Camping Huequecura»/);
+  expect(map.getAttribute("data-spotlight")).toBe(camping.key);
+
+  await userEvent.click(screen.getByRole("button", { name: "Prefiero una hamburguesería" }));
+  await screen.findByText(/Puedes ir a «Hamburguesería Angostura»/);
+  expect(map.getAttribute("data-spotlight")).toBe(burger.key);
+  expect(map.getAttribute("data-preview-stop")).toBe(burger.key);
+
+  await userEvent.click(screen.getByRole("button", { name: /Confirmar este camino/ }));
+  await waitFor(() => expect(routeCalls).toHaveLength(1));
+  expect((routeCalls[0] as { destination: string; stops: string[] }).destination).toBe(camping.key);
+  expect((routeCalls[0] as { destination: string; stops: string[] }).stops).toEqual([burger.key]);
 });

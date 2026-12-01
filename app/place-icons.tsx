@@ -1,4 +1,3 @@
-import { renderToStaticMarkup } from 'react-dom/server';
 import {
   ColbunActivityIcon,
   ColbunCampIcon,
@@ -55,14 +54,44 @@ export function placeIconComponent(place: Pick<Place, 'kind' | 'category' | 'vis
   return interestCategoryIcons[place.category] ?? ColbunMapIcon;
 }
 
-const svgCache = new Map<ColbunIconComponent, string>();
+export const businessVisualColorIcons: Record<string, string> = {
+  stay: '/icons/color/stay.png',
+  food: '/icons/color/food.png',
+  craft: '/icons/color/craft.png',
+  outdoors: '/icons/color/outdoors.png',
+  coffee: '/icons/color/coffee.png',
+  shop: '/icons/color/shop.png',
+  camp: '/icons/color/camp.png',
+  textile: '/icons/color/textile.png',
+};
 
-export function placeIconSvg(place: Pick<Place, 'kind' | 'category' | 'visual'>): string {
-  const Icon = placeIconComponent(place);
-  let markup = svgCache.get(Icon);
-  if (!markup) {
-    markup = renderToStaticMarkup(<Icon size={30} />);
-    svgCache.set(Icon, markup);
+export const businessCategoryColorIcons: Record<string, string> = {
+  Alojamiento: '/icons/color/stay.png',
+  Gastronomía: '/icons/color/food.png',
+  Artesanía: '/icons/color/craft.png',
+  Turismo: '/icons/color/outdoors.png',
+  Comercio: '/icons/color/shop.png',
+};
+
+export const interestCategoryColorIcons: Record<string, string> = {
+  Mirador: '/icons/color/viewpoint.png',
+  Naturaleza: '/icons/color/nature.png',
+  Patrimonio: '/icons/color/heritage.png',
+  Plaza: '/icons/color/plaza.png',
+  Actividad: '/icons/color/activity.png',
+  Cultura: '/icons/color/culture.png',
+};
+
+export function placeColorIconUrl(place: Pick<Place, 'kind' | 'category' | 'visual'>): string {
+  if (place.kind === 'business') {
+    return (place.visual ? businessVisualColorIcons[place.visual] : undefined)
+      ?? businessCategoryColorIcons[place.category]
+      ?? '/icons/color/shop.png';
   }
-  return markup;
+  return interestCategoryColorIcons[place.category] ?? '/icons/color/map.png';
+}
+
+export function placeMarkerIconHtml(place: Pick<Place, 'kind' | 'category' | 'visual'>): string {
+  const src = placeColorIconUrl(place);
+  return `<span class="place-marker-badge"><img class="place-marker-icon" src="${src}" width="28" height="28" alt="" decoding="async" /></span>`;
 }

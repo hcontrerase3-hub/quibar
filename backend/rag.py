@@ -4,11 +4,16 @@ import re
 import unicodedata
 
 CATEGORIES = [
-    ("Alojamiento", r"aloj|dorm|caban|camp|hosped|estad"),
-    ("Gastronomía", r"comer|comida|almorz|restaur|cafe|desayun|pastel|once|hambre"),
+    ("Alojamiento", r"aloj|dorm|caban|camp|acamp|carpa|hosped|estad|hostal|hotel|refug"),
+    ("Gastronomía", r"comer|comida|almorz|almuerz|cena|restaur|cafe|desayun|pastel|once|hambre|hamburgues|burger|sandwich|complet|empanad|asado|parrill|pizza|picad|helad|cervez|panader"),
     ("Artesanía", r"artesan|regalo|tejid|recuerdo|souvenir"),
-    ("Turismo", r"pase|tour|turis|sender|camin|trek|excurs|aventur"),
+    ("Turismo", r"pase|tour|turis|sender|camin|trek|excurs|aventur|mirador|lago|embalse|playa"),
     ("Comercio", r"tienda|compr|almacen|abarrot|mercad"),
+]
+SECTORS = [
+    ("Huequecura", "huequecura"),
+    ("Ralco", "ralco"),
+    ("Santa Bárbara", "santa barbara"),
 ]
 STOP = {"quiero", "busco", "para", "algo", "donde", "puedo", "hay", "tienen", "tiene", "esta",
         "tomar", "tomarme", "beber", "beberme", "gustaria", "quisiera", "podria",
@@ -17,9 +22,33 @@ STOP = {"quiero", "busco", "para", "algo", "donde", "puedo", "hay", "tienen", "t
         "pasear", "comprar", "horario", "hora", "cuando", "abre", "cierran", "atienden", "ofrece",
         "direccion", "ubicacion", "conocer", "recomienda", "necesito", "dame", "unos", "unas",
         "ideas", "rico", "rica", "alojarme", "hospedarme", "hecho", "mano", "cerca", "quieres",
-        "negocio", "empresa", "cuales", "puedes", "opcion", "hacer", "encuentro", "informacion"}
+        "negocio", "empresa", "cuales", "puedes", "opcion", "hacer", "encuentro", "informacion",
+        "prefiero", "mejor", "otra", "otro", "camino", "parada", "parar", "pasar", "vez", "cambiar",
+        "ir", "irme", "voy", "por", "hacia", "sector", "zona"}
+TOKEN_ALIASES = {
+    "acampar": ("acamp", "camp", "carpa"),
+    "acampo": ("acamp", "camp", "carpa"),
+    "camping": ("camp", "acamp"),
+    "hamburgueseria": ("hamburgues", "burger"),
+    "hamburguesas": ("hamburgues", "burger"),
+    "hamburguesa": ("hamburgues", "burger"),
+    "cafeteria": ("cafe", "cafeter"),
+    "restaurante": ("restaur", "comedor"),
+    "restaurantes": ("restaur", "comedor"),
+    "miradores": ("mirador",),
+    "empanadas": ("empanad",),
+    "sandwiches": ("sandwich",),
+    "completos": ("complet",),
+    "heladeria": ("helad",),
+    "panaderia": ("panader",),
+    "cerveceria": ("cervez",),
+    "senderismo": ("sender", "trek"),
+}
 NAMED = re.compile(r"\b(existe|conoces|hablame de|cuentame de|tienen registrado|busco el negocio|busco la empresa)\b")
 FOLLOWUP = re.compile(r"\b(y su|y sus|de ese|de esa|ese lugar|esa opcion|su horario|a que hora|que ofrece|donde queda)\b")
+REFINEMENT_CUE = re.compile(
+    r"\b(prefiero|mejor|en vez|en lugar de|otra opcion|otro restaurante|otra comida|otra parada|cambiar|cambia|de camino|en el camino|parar en|pasar por)\b"
+)
 
 
 def normalize(value: str) -> str:
@@ -32,40 +61,96 @@ def category_of(query: str) -> str | None:
     return next((category for category, pattern in CATEGORIES if re.search(pattern, q)), None)
 
 
-def retrieve(query: str, rows: list[dict], context_ids: list[str] | None = None, text_scores: dict[str, float] | None = None) -> list[dict]:
+def sector_of(query: str) -> str | None:
+    q = normalize(query)
+    return next((label for label, pattern in SECTORS if pattern in q), None)
+
+
+def is_stop_refinement(query: str, has_destination: bool) -> bool:
+    """Detecta si el visitante está refinando la parada sugerida en lugar de cambiar de destino."""
+    if not has_destination:
+        return False
+    q = normalize(query)
+    if FOLLOWUP.search(q) or NAMED.search(q):
+        return False
+    if REFINEMENT_CUE.search(q):
+        return True
+    # Si ya hay destino y solo menciona un rubro de paso sin cambiar de sector ni pedir alojamiento.
+    cat = category_of(q)
+    if cat in ("Gastronomía", "Artesanía", "Comercio") and not sector_of(q):
+        return True
+    return False
+
+
+def _token_matches(token: str, haystack: str) -> bool:
+    if token in haystack:
+        return True
+    aliases = TOKEN_ALIASES.get(token)
+    if aliases and any(alias in haystack for alias in aliases):
+        return True
+    if len(token) > 5 and token.endswith("s") and token[:-1] in haystack:
+        return True
+    return False
+
+
+def retrieve(
+    query: str,
+    rows: list[dict],
+    context_ids: list[str] | None = None,
+    text_scores: dict[str, float] | None = None,
+    *,
+    limit: int = 3,
+    exclude_ids: set[str] | None = None,
+) -> list[dict]:
     """No recupera negocios suspendidos, ni inventa candidatos ante nombres desconocidos."""
-    rows = [r for r in rows if r["status"] == "Aprobado"]
+    excluded = exclude_ids or set()
+    rows = [r for r in rows if r["status"] == "Aprobado" and r["id"] not in excluded]
     q = normalize(query)
     named = [r for r in rows if normalize(r["name"]) in q]
     if named:
-        return named[:3]
+        return named[:limit]
     if NAMED.search(q):
         return []
     if context_ids and FOLLOWUP.search(q):
         by_id = {r["id"]: r for r in rows}
         contextual = [by_id[i] for i in context_ids if i in by_id]
         if contextual:
-            return contextual[:3]
+            return contextual[:limit]
 
     category = category_of(q)
     commune = "Santa Bárbara" if "santa barbara" in q else "Quilaco" if "quilaco" in q else None
-    tokens = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) > 3 and w not in STOP]
+    sector = sector_of(q)
+    sector_tokens = set(re.findall(r"[a-z0-9]+", normalize(sector))) if sector else set()
+    tokens = [w for w in re.findall(r"[a-z0-9]+", q) if len(w) > 3 and w not in STOP and w not in sector_tokens]
     candidates = []
     for row in rows:
-        if commune and row["commune"] != commune:
+        if commune and row["commune"] != commune and normalize(row.get("sector") or "") != normalize(commune):
             continue
-        if category and row["category"] != category:
-            continue
-        haystack = normalize(" ".join([row["name"], row["category"], row["summary"], row["description"],
-                                   *row["offerings"], row["keywords"]]))
-        matches = sum(word in haystack for word in tokens)
-        # Un detalle pedido (p. ej. pizza) debe existir en la ficha; el rubro solo no basta.
+        if sector and sector != "Santa Bárbara":
+            row_sector = normalize(" ".join([row.get("sector") or "", row.get("area") or "", row["name"]]))
+            if normalize(sector) not in row_sector:
+                continue
+        if category:
+            row_cat_matches = row["category"] == category or (category == "Turismo" and row.get("kind") == "interest")
+            if not row_cat_matches:
+                continue
+        haystack = normalize(" ".join([
+            row["name"], row["category"], row.get("sector") or "", row.get("area") or "",
+            row["summary"], row["description"], *row.get("offerings", []), row.get("keywords") or "",
+        ]))
+        matches = sum(_token_matches(word, haystack) for word in tokens)
+        # Un detalle pedido (p. ej. pizza o hamburguesa) debe existir en la ficha; el rubro solo no basta.
         if tokens and matches != len(tokens):
             continue
-        score = matches * 3 + (4 if category else 0) + (1 if commune else 0)
-        if score or (commune and not tokens):
+        score = matches * 3 + (4 if category else 0) + (2 if sector else 0) + (1 if commune else 0)
+        if score or (commune and not tokens) or (sector and not tokens):
             candidates.append((score, row))
-    return [row for _, row in sorted(candidates, key=lambda pair: (-pair[0], (text_scores or {}).get(pair[1]["id"], 0), pair[1]["name"]))[:3]]
+    return [
+        row for _, row in sorted(
+            candidates,
+            key=lambda pair: (-pair[0], (text_scores or {}).get(pair[1]["id"], 0), pair[1]["name"]),
+        )[:limit]
+    ]
 
 
 def intent_of(query: str) -> str:

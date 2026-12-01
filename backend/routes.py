@@ -45,6 +45,15 @@ class RouteRequest(BaseModel):
     destination: str = Field(min_length=3, max_length=100)
     profile: Literal['walking', 'driving'] = 'walking'
     stops: list[str] = Field(default_factory=list, max_length=3)
+    session_key: str | None = Field(default=None, max_length=80)
+
+
+def _safe_route_telemetry(event_type: str, **kwargs):
+    try:
+        from .analytics import record_telemetry
+        record_telemetry(event_type, **kwargs)
+    except Exception:
+        pass
 
 
 def context(data):
@@ -164,6 +173,7 @@ def brief(data, route, destination, suggestions=()):
 def route(data: RouteRequest):
     if not _capacity.acquire(blocking=False):
         raise HTTPException(429, 'Estamos calculando otros recorridos. Intenta nuevamente en un momento.')
+    start = time.monotonic()
     try:
         origin, places, targets = context(data)
         result = road_route([origin, *targets], data.profile)
@@ -171,10 +181,41 @@ def route(data: RouteRequest):
         if fresh_origin != origin or fresh_targets != targets:
             raise HTTPException(409, 'Un lugar cambió durante el cálculo. Actualiza el recorrido.')
         text = brief(data, result, targets[-1])
+        _safe_route_telemetry(
+            'CALCULO_RUTA',
+            place_key=data.destination,
+            session_key=data.session_key,
+            panel='route',
+            perfil_ruta=data.profile,
+            latencia_ms=int((time.monotonic() - start) * 1000),
+            exito=True,
+            detalle_operativo={
+                'distance_m': result['distance_m'],
+                'duration_s': result['duration_s'],
+                'stops_confirmed': len(data.stops),
+                'status': 'OK',
+            },
+        )
         return {**{k: v for k, v in result.items() if k != 'boundaries'}, 'origin': origin,
                 'destination': targets[-1], 'stops': targets[:-1], 'profile': data.profile,
                 'text': text, 'narration_id': remember(text, [data.destination, *data.stops]),
                 'notice': 'Tiempo estimado sin tráfico en tiempo real; no incluye el tiempo de visita.'}
+    except HTTPException as exc:
+        if exc.status_code in (422, 503):
+            code_label = 'SIN_CAMINO_171' if '100 metros' in str(exc.detail) else (
+                'TIMEOUT_VALHALLA' if exc.status_code == 503 else 'SIN_CAMINO'
+            )
+            _safe_route_telemetry(
+                'CALCULO_RUTA',
+                place_key=data.destination,
+                session_key=data.session_key,
+                panel='route',
+                perfil_ruta=data.profile,
+                latencia_ms=int((time.monotonic() - start) * 1000),
+                exito=False,
+                detalle_operativo={'status': code_label},
+            )
+        raise
     finally:
         _capacity.release()
 
@@ -245,13 +286,163 @@ def recommend(data):
     return base, targets[-1], [p for p in selected if p['place']['key'] in current]
 
 
+def evaluate_detour_candidates(
+    destination_key: str,
+    profile: Literal['walking', 'driving'],
+    current_stops: list[str],
+    candidate_keys: list[str],
+    *,
+    max_detour_s: float | None = None,
+) -> tuple[dict, dict, list[dict]]:
+    """Evalúa desvíos reales con Valhalla para un conjunto acotado de candidatos aprobados."""
+    data = RouteRequest(destination=destination_key, profile=profile, stops=list(current_stops))
+    origin, places, targets = context(data)
+    base = road_route([origin, *targets], data.profile)
+    if len(data.stops) >= 3:
+        return base, targets[-1], []
+    default_limit = float(
+        os.environ.get(
+            'QUIBAR_WALK_DETOUR_MIN' if data.profile == 'walking' else 'QUIBAR_DRIVE_DETOUR_MIN',
+            '5' if data.profile == 'walking' else '10',
+        )
+    ) * 60
+    limit = max_detour_s if max_detour_s is not None else default_limit * 3
+
+    filtered = []
+    for key in candidate_keys:
+        if key in [data.destination, *data.stops] or key not in places:
+            continue
+        place = places[key]
+        distance, position = along(place, base['geometry']['coordinates'])
+        filtered.append((distance, position, key, place))
+    filtered.sort(key=lambda item: (item[0], item[2]))
+
+    def evaluate(candidate):
+        _, position, key, place = candidate
+        insertion = sum(position >= boundary for boundary in base['boundaries'][:-1])
+        stops = [*data.stops]
+        stops.insert(insertion, key)
+        try:
+            option = road_route([origin, *[places[k] for k in stops], targets[-1]], data.profile)
+            extra = max(0, option['duration_s'] - base['duration_s'])
+            if extra <= limit:
+                return {
+                    'place': place,
+                    'extra_duration_s': extra,
+                    'stop_order': stops,
+                    'position': position,
+                    'preview': {
+                        'geometry': option['geometry'],
+                        'distance_m': option['distance_m'],
+                        'duration_s': option['duration_s'],
+                        'extra_duration_s': extra,
+                        'destination_key': data.destination,
+                        'candidate_stop_key': key,
+                        'stop_order': stops,
+                        'profile': data.profile,
+                    },
+                }
+        except HTTPException:
+            pass
+        return None
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        options = [item for item in pool.map(evaluate, filtered[:6]) if item]
+    options.sort(key=lambda p: (p['extra_duration_s'], p['position'], p['place']['key']))
+    current_places = {p['key']: p for p in public_places() if p['located']}
+    if any(current_places.get(p['key']) != p for p in targets) or station() != origin:
+        raise HTTPException(409, 'El recorrido cambió. Vuelve a calcularlo.')
+    valid_keys = {key for key, value in current_places.items() if places.get(key) == value}
+    return base, targets[-1], [p for p in options if p['place']['key'] in valid_keys]
+
+
+def plan_chat_journey(
+    destination_key: str,
+    profile: Literal['walking', 'driving'] = 'walking',
+    stops: list[str] | None = None,
+    *,
+    preferred_keys: list[str] | None = None,
+    exclude_keys: set[str] | None = None,
+) -> dict | None:
+    """Calcula ruta real y paradas/desvíos verificados para el chat interactivo sin lanzar errores fatales."""
+    if not _capacity.acquire(blocking=False):
+        return None
+    try:
+        active_stops = list(stops or [])
+        excluded = set(exclude_keys or set())
+        if preferred_keys is not None:
+            filtered_keys = [k for k in preferred_keys if k not in excluded]
+            if not filtered_keys:
+                return None
+            base, destination, options = evaluate_detour_candidates(
+                destination_key, profile, active_stops, filtered_keys
+            )
+            return {
+                'base': base,
+                'destination': destination,
+                'suggestions': options[:3],
+            }
+        data = RouteRequest(destination=destination_key, profile=profile, stops=active_stops)
+        base, destination, options = recommend(data)
+        options = [opt for opt in options if opt['place']['key'] not in excluded]
+        # Si hay una sugerencia destacada, prepara también su vista previa si es posible.
+        enriched = []
+        for idx, opt in enumerate(options[:3]):
+            item = dict(opt)
+            if idx == 0:
+                try:
+                    origin = station()
+                    places = {p['key']: p for p in public_places() if p['located']}
+                    preview_route = road_route(
+                        [origin, *[places[k] for k in opt['stop_order']], destination],
+                        profile,
+                    )
+                    item['preview'] = {
+                        'geometry': preview_route['geometry'],
+                        'distance_m': preview_route['distance_m'],
+                        'duration_s': preview_route['duration_s'],
+                        'extra_duration_s': opt['extra_duration_s'],
+                        'destination_key': destination_key,
+                        'candidate_stop_key': opt['place']['key'],
+                        'stop_order': opt['stop_order'],
+                        'profile': profile,
+                    }
+                except (HTTPException, KeyError):
+                    pass
+            enriched.append(item)
+        return {
+            'base': base,
+            'destination': destination,
+            'suggestions': enriched,
+        }
+    except HTTPException:
+        return None
+    finally:
+        _capacity.release()
+
+
 @router.post('/routes/suggestions')
 def suggestions(data: RouteRequest):
     if not _capacity.acquire(blocking=False):
         raise HTTPException(429, 'Espera un momento antes de solicitar más sugerencias.')
+    start = time.monotonic()
     try:
         base, destination, options = recommend(data)
         text = brief(data, base, destination, options)
+        if options:
+            _safe_route_telemetry(
+                'SUGERENCIA_MOSTRADA',
+                place_key=data.destination,
+                session_key=data.session_key,
+                panel='route',
+                perfil_ruta=data.profile,
+                latencia_ms=int((time.monotonic() - start) * 1000),
+                exito=True,
+                detalle_operativo={
+                    'suggestions_count': len(options),
+                    'suggested_keys': [p['place']['key'] for p in options],
+                },
+            )
         return {'suggestions': options, 'text': text, 'narration_id': remember(text, [data.destination, *data.stops, *[p['place']['key'] for p in options]])}
     finally:
         _capacity.release()
@@ -298,11 +489,13 @@ def narration(data: NarrationRequest):
 
 class SpeechRequest(BaseModel):
     narration_id: str = Field(min_length=10, max_length=100)
+    session_key: str | None = Field(default=None, max_length=80)
 
 
 @router.post('/routes/speech')
 @limited
 def speech(data: SpeechRequest):
+    start = time.monotonic()
     with _lock:
         item = _texts.get(data.narration_id)
     if not item or time.monotonic() - item[0] > 900:
@@ -318,6 +511,22 @@ def speech(data: SpeechRequest):
             raise ValueError('Audio inválido')
         if fingerprints(item[2]) != item[2]:
             raise HTTPException(410, 'Un lugar cambió. Actualiza el recorrido.')
+        _safe_route_telemetry(
+            'AUDIO_REPRODUCIDO',
+            session_key=data.session_key,
+            panel='route',
+            latencia_ms=int((time.monotonic() - start) * 1000),
+            exito=True,
+            detalle_operativo={'bytes': len(response.content)},
+        )
         return Response(response.content, media_type='audio/wav', headers={'Cache-Control': 'no-store'})
     except (httpx.HTTPError, ValueError):
+        _safe_route_telemetry(
+            'AUDIO_REPRODUCIDO',
+            session_key=data.session_key,
+            panel='route',
+            latencia_ms=int((time.monotonic() - start) * 1000),
+            exito=False,
+            detalle_operativo={'status': 'SPEECH_UNAVAILABLE'},
+        )
         raise HTTPException(503, 'La voz no está disponible. Puedes leer las recomendaciones y seguir usando el mapa.')

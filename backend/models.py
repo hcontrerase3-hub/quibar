@@ -134,10 +134,29 @@ class Auditoria(Base):
     fecha_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class SesionVisitante(Base):
+    __tablename__ = "sesion_visitante"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_hash: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    fecha_inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    fecha_ultimo_evento: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    cantidad_interacciones: Mapped[int] = mapped_column(Integer, default=1)
+    motivo_cierre: Mapped[str] = mapped_column(String(30), default="ACTIVA")
+    sincronizada_mysql: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class Metrica(Base):
     __tablename__ = "metrica_evento"
     id: Mapped[int] = mapped_column(primary_key=True)
     id_comercio: Mapped[int | None] = mapped_column(ForeignKey("comercio.id"), nullable=True)
+    session_hash: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    place_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     tipo_evento: Mapped[str] = mapped_column(String(50), index=True)
+    panel: Mapped[str] = mapped_column(String(20), default="places")
+    modo_ia: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    perfil_ruta: Mapped[str | None] = mapped_column(String(20), nullable=True)
     latencia_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    exito: Mapped[bool] = mapped_column(Boolean, default=True)
+    detalle_operativo: Mapped[dict] = mapped_column(JSON, default=dict)
+    sincronizada_mysql: Mapped[bool] = mapped_column(Boolean, default=False)
     fecha_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)

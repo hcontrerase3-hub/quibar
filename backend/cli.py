@@ -33,6 +33,8 @@ def main():
     roads.add_argument("source", type=Path)
     roads.add_argument("--replace", action="store_true")
     sub.add_parser("prune", help="Eliminar métricas de más de 90 días y sesiones vencidas")
+    sync = sub.add_parser("sync-analytics", help="Sincronizar catálogo y telemetría hacia MySQL bd_quibar_analytics")
+    sync.add_argument("--init-schema", action="store_true", help="Aplicar el DDL de bd_quibar_analytics antes de sincronizar")
     demos = sub.add_parser('demo-points', help='Preparar, cargar o suspender 50 lugares ficticios de prueba')
     actions = demos.add_subparsers(dest='demo_action', required=True)
     prepare = actions.add_parser('prepare')
@@ -116,6 +118,13 @@ def main():
             db.execute(delete(Metrica).where(Metrica.fecha_hora < now() - timedelta(days=90)))
             db.execute(delete(Sesion).where(Sesion.vence < time.time()))
             db.commit()
+    elif args.command == "sync-analytics":
+        from .analytics import sync_to_mysql
+        try:
+            result = sync_to_mysql(init_schema=args.init_schema)
+            print(json.dumps(result, ensure_ascii=False))
+        except Exception as error:
+            parser.error(f"Error al sincronizar con MySQL: {error}")
     print("Operación completada")
 
 

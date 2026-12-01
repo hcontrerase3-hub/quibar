@@ -1,0 +1,214 @@
+"""Pruebas del recomendador conversacional interactivo y RAG anti-alucinaciones."""
+
+import os
+import tempfile
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from backend.app import app
+from backend.db import initialize, session
+from backend.models import Comercio, Comuna, Rubro, Totem
+
+
+def _fake_road_route(points, profile):
+    coords = [[p["longitude"], p["latitude"]] for p in points]
+    # Simula duración proporcional al número de tramos: base 600s, con parada 840s (+4 min)
+    duration = 600 + (len(points) - 2) * 240
+    return {
+        "geometry": {"type": "LineString", "coordinates": coords},
+        "distance_m": 2000 + (len(points) - 2) * 500,
+        "duration_s": duration,
+        "maneuvers": [{"instruction": "Sigue por la ruta", "distance_m": 2000, "duration_s": duration}],
+        "boundaries": [len(coords) - 1],
+    }
+
+
+class InteractiveChatAcceptance(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.db_var = patch.dict(os.environ, {"QUIBAR_DB_PATH": f"{self.directory.name}/test.sqlite3"})
+        self.db_var.start()
+        initialize()
+        with session() as db:
+            comuna = db.scalar(select(Comuna).where(Comuna.nombre == "Santa Bárbara"))
+            aloj = db.scalar(select(Rubro).where(Rubro.nombre == "Alojamiento"))
+            gastro = db.scalar(select(Rubro).where(Rubro.nombre == "Gastronomía"))
+            totem = db.get(Totem, 1) or Totem(id=1)
+            totem.name = "Tótem Angostura"
+            totem.latitude = -37.7000
+            totem.longitude = -71.8000
+            totem.source = "Prueba verificada"
+            totem.verified = True
+            db.add(totem)
+            db.add_all([
+                Comercio(
+                    public_id="camping-huequecura",
+                    nombre_fantasia="Camping Huequecura",
+                    id_rubro=aloj.id,
+                    id_comuna=comuna.id,
+                    sector="Huequecura",
+                    direccion_texto="Camino a Huequecura km 4",
+                    resumen="Sitios de camping junto al embalse en Huequecura.",
+                    descripcion="Camping familiar con sitios de carpa y sombra.",
+                    ofertas=["Camping", "Sitios de carpa"],
+                    horario_atencion="09:00-21:00",
+                    keywords="camping acampar carpa huequecura",
+                    visual="camp",
+                    estado_moderacion="Aprobado",
+                    demo=False,
+                    latitud=-37.7100,
+                    longitud=-71.8100,
+                    location_source="Verificado en terreno",
+                    location_verified=True,
+                ),
+                Comercio(
+                    public_id="restaurante-del-camino",
+                    nombre_fantasia="Restaurante del Camino",
+                    id_rubro=gastro.id,
+                    id_comuna=comuna.id,
+                    sector="Huequecura",
+                    direccion_texto="Ruta a Huequecura km 2",
+                    resumen="Almuerzos caseros en la ruta hacia Huequecura.",
+                    descripcion="Restaurante de cocina chilena tradicional.",
+                    ofertas=["Almuerzos", "Cazuela"],
+                    horario_atencion="12:00-20:00",
+                    keywords="restaurante comida casera almuerzo",
+                    visual="food",
+                    estado_moderacion="Aprobado",
+                    demo=False,
+                    latitud=-37.7040,
+                    longitud=-71.8040,
+                    location_source="Verificado en terreno",
+                    location_verified=True,
+                ),
+                Comercio(
+                    public_id="hamburgueseria-angostura",
+                    nombre_fantasia="Hamburguesería Angostura",
+                    id_rubro=gastro.id,
+                    id_comuna=comuna.id,
+                    sector="Santa Bárbara",
+                    direccion_texto="Desvío Norte km 1",
+                    resumen="Hamburguesas artesanales a la parrilla.",
+                    descripcion="Hamburguesería local con papas rústicas.",
+                    ofertas=["Hamburguesas", "Papas fritas"],
+                    horario_atencion="12:30-22:00",
+                    keywords="hamburguesas burger hamburgueseria",
+                    visual="food",
+                    estado_moderacion="Aprobado",
+                    demo=False,
+                    latitud=-37.7055,
+                    longitud=-71.8070,
+                    location_source="Verificado en terreno",
+                    location_verified=True,
+                ),
+                Comercio(
+                    public_id="hamburgueseria-suspendida",
+                    nombre_fantasia="Hamburguesería Oculta",
+                    id_rubro=gastro.id,
+                    id_comuna=comuna.id,
+                    sector="Huequecura",
+                    direccion_texto="Sin publicar",
+                    resumen="No debe aparecer.",
+                    descripcion="No debe aparecer.",
+                    ofertas=["Hamburguesas"],
+                    horario_atencion="12:00-20:00",
+                    keywords="hamburguesas hamburgueseria",
+                    visual="food",
+                    estado_moderacion="Suspendido",
+                    demo=False,
+                    latitud=-37.7050,
+                    longitud=-71.8050,
+                    location_source="Verificado en terreno",
+                    location_verified=True,
+                ),
+            ])
+            db.commit()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.client.close()
+        self.db_var.stop()
+        self.directory.cleanup()
+
+    def test_two_turn_camping_and_burger_refinement_flow(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.generate_interactive_with_model", new_callable=AsyncMock,
+                   side_effect=httpx.ConnectError("Ollama apagado")):
+            turn1 = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "quiero acampar por huequecura",
+            })
+            self.assertEqual(turn1.status_code, 200)
+            data1 = turn1.json()
+            self.assertEqual(data1["mode"], "basico")
+            self.assertEqual(len(data1["steps"]), 2)
+            self.assertEqual(data1["steps"][0]["focus_place_key"], "business:camping-huequecura")
+            self.assertEqual(data1["steps"][0]["action"], "focus_place")
+            self.assertIn("Camping Huequecura", data1["steps"][0]["text"])
+            self.assertEqual(data1["steps"][1]["action"], "suggest_stop")
+            self.assertEqual(data1["journey"]["destination_key"], "business:camping-huequecura")
+            self.assertTrue(data1["narration_id"])
+
+            turn2 = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "prefiero una hamburgueseria",
+                "journey": data1["journey"],
+            })
+            self.assertEqual(turn2.status_code, 200)
+            data2 = turn2.json()
+            self.assertEqual(data2["steps"][0]["action"], "preview_detour")
+            self.assertEqual(data2["steps"][0]["focus_place_key"], "business:hamburgueseria-angostura")
+            self.assertIn("Hamburguesería Angostura", data2["steps"][0]["text"])
+            self.assertNotIn("Hamburguesería Oculta", data2["reply"])
+            self.assertIsNotNone(data2["route_preview"])
+            self.assertEqual(data2["route_preview"]["destination_key"], "business:camping-huequecura")
+            self.assertEqual(data2["route_preview"]["candidate_stop_key"], "business:hamburgueseria-angostura")
+            self.assertTrue(any(q["kind"] == "confirm_stop" for q in data2["quick_replies"]))
+
+    def test_rag_validator_blocks_hallucinated_numbers_and_places(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.generate_interactive_with_model", new_callable=AsyncMock,
+                   return_value={
+                       "destination_id": "business:camping-huequecura",
+                       "stop_id": "business:restaurante-del-camino",
+                       "step_destination_text": "Tienes Camping Huequecura a solo 99 minutos y además Hotel Falso.",
+                       "step_stop_text": "Pasa por Restaurante del Camino (+4 min).",
+                   }):
+            res = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "quiero acampar por huequecura",
+            })
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            # El validador rechaza el "99" inventado y cae a redacción determinista segura
+            self.assertEqual(data["mode"], "basico")
+            self.assertNotIn("99", data["reply"])
+            self.assertNotIn("Hotel Falso", data["reply"])
+            self.assertIn("Camping Huequecura", data["reply"])
+
+    def test_unknown_refinement_never_invents_places(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route):
+            res = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "prefiero un sushi",
+                "journey": {
+                    "destination_key": "business:camping-huequecura",
+                    "stops": [],
+                    "profile": "walking",
+                    "suggested_keys": ["business:restaurante-del-camino"],
+                    "rejected_keys": [],
+                },
+            })
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["matches"], [])
+            self.assertIsNone(data["route_preview"])
+            self.assertIn("No encontré esa opción", data["reply"])
+
+
+if __name__ == "__main__":
+    unittest.main()

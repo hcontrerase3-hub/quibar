@@ -1,0 +1,1689 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ed">
+  <title>Roadmap Big Data y Machine Learning · Quíbar</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f4ed;
+      --paper-elevated: #fbfaf6;
+      --paper-deep: #ece9de;
+      --ink: #182d26;
+      --muted: #4e6157;
+      --line: #cdd3c6;
+      --line-strong: #aeb8a5;
+      --green: #18483a;
+      --green-bright: #1f634f;
+      --leaf: #dfe8d8;
+      --colbun-blue: #0076a8;
+      --colbun-sky: #dff0f7;
+      --colbun-lime: #6a961f;
+      --rust: #8a3b24;
+      --clay: #f2e2d6;
+      --amber: #8c5a12;
+      --amber-bg: #f6ebd5;
+      --focus: #c7520e;
+      --display: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      --body: "Montserrat", "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Fira Code", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --shadow-card: 0 12px 30px -18px rgba(24, 45, 38, 0.18);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      background-color: var(--paper);
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(0, 118, 168, 0.06), transparent 36%),
+        radial-gradient(circle at 88% 8%, rgba(24, 72, 58, 0.08), transparent 42%);
+      color: var(--ink);
+      font: 450 0.98rem/1.55 var(--body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea { font: inherit; color: inherit; }
+    a { color: var(--green); text-underline-offset: 0.22em; }
+    a:hover { color: var(--colbun-blue); text-decoration-thickness: 0.12em; }
+    :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+    h1, h2, h3, h4, p, figure, ul, ol { margin: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .wrap { width: min(100% - 64px, 1240px); margin-inline: auto; }
+
+    /* Top Masthead */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(246, 244, 237, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .masthead {
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      padding-block: 8px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--green);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.18);
+    }
+    .brand-title {
+      font: 600 1.55rem/1 var(--display);
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+      color: var(--muted);
+      padding-left: 10px;
+      border-left: 1px solid var(--line);
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .pill-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--leaf);
+      color: var(--green);
+      font-weight: 700;
+      font-size: 0.76rem;
+    }
+    .pill-live::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--colbun-lime);
+      box-shadow: 0 0 0 3px rgba(106, 150, 31, 0.22);
+    }
+
+    /* Hero + Architecture Card */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      align-items: center;
+      gap: clamp(24px, 4.5vw, 60px);
+      padding-block: clamp(30px, 5vw, 56px) 32px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--colbun-blue);
+      font-size: 0.73rem;
+      font-weight: 800;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin-block: 10px 16px;
+      font: 400 clamp(2.85rem, 5.8vw, 5.25rem)/0.93 var(--display);
+      letter-spacing: -0.045em;
+    }
+    h1 em {
+      color: var(--green);
+      font-style: italic;
+    }
+    .hero-copy {
+      max-width: 56ch;
+      color: var(--muted);
+      font-size: clamp(0.96rem, 1.25vw, 1.08rem);
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .spec-chip {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--paper-elevated);
+      font-size: 0.76rem;
+      font-weight: 650;
+      color: var(--ink);
+    }
+
+    /* Pipeline Visual Card */
+    .arch-card {
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--paper-elevated);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    .arch-card svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .arch-caption {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 10px 15px;
+      border-top: 1px solid var(--line);
+      background: var(--paper-deep);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .arch-caption strong { color: var(--ink); }
+
+    /* Live Scoreboard Strip */
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 1.5fr;
+      gap: 16px;
+      padding-bottom: 32px;
+    }
+    .metric-box {
+      background: var(--paper-elevated);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+    }
+    .metric-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .metric-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .metric-big {
+      font: 400 clamp(2rem, 3.2vw, 2.75rem)/1 var(--display);
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+    .metric-big small {
+      font: 600 0.9rem/1 var(--body);
+      color: var(--muted);
+      margin-left: 4px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--paper-deep);
+      overflow: hidden;
+      border: 1px solid rgba(24, 45, 38, 0.08);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--green) 0%, var(--colbun-blue) 65%, var(--colbun-lime) 100%);
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .metric-foot {
+      font-size: 0.79rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .phase-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .phase-pill {
+      padding: 7px 8px;
+      border-radius: 7px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .phase-pill:hover {
+      border-color: var(--green);
+      transform: translateY(-1px);
+    }
+    .phase-pill.is-complete {
+      background: var(--leaf);
+      border-color: #9cb893;
+    }
+    .phase-pill strong {
+      display: block;
+      font-size: 0.73rem;
+      color: var(--ink);
+    }
+    .phase-pill span {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    /* Main Workspace Grid */
+    .roadmap {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      align-items: start;
+      gap: clamp(24px, 4vw, 52px);
+      border-top: 1px solid var(--line);
+      padding-block: 32px 68px;
+    }
+
+    /* Sticky Sidebar Controls */
+    .sidebar {
+      position: sticky;
+      top: 88px;
+      display: grid;
+      gap: 22px;
+    }
+    .control-group {
+      display: grid;
+      gap: 7px;
+    }
+    .search-box {
+      position: relative;
+    }
+    .search-box input {
+      width: 100%;
+      min-height: 44px;
+      padding: 9px 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      background: var(--paper-elevated);
+      font-size: 0.88rem;
+    }
+    .search-box input::placeholder { color: var(--muted); }
+
+    .filter-list { display: grid; gap: 4px; }
+    .filter-btn {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      font-size: 0.87rem;
+      cursor: pointer;
+    }
+    .filter-btn:hover {
+      border-color: var(--line);
+      background: rgba(255,255,255,0.45);
+    }
+    .filter-btn[aria-pressed="true"] {
+      background: var(--leaf);
+      border-color: #b5c7ae;
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .filter-count {
+      font-size: 0.76rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(24, 45, 38, 0.07);
+      color: var(--ink);
+    }
+
+    .action-stack {
+      display: grid;
+      gap: 7px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .btn-tool {
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper-elevated);
+      color: var(--ink);
+      font-size: 0.82rem;
+      font-weight: 650;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .btn-tool:hover {
+      background: var(--leaf);
+      border-color: var(--green);
+    }
+    .btn-tool.danger:hover {
+      background: var(--clay);
+      border-color: var(--rust);
+      color: var(--rust);
+    }
+
+    /* Checklist Column */
+    .list-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-bottom: 18px;
+    }
+    .list-toolbar h2 {
+      font: 400 clamp(1.9rem, 3.6vw, 2.85rem)/1 var(--display);
+      letter-spacing: -0.04em;
+    }
+    .toolbar-links {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 6px 4px;
+      color: var(--green);
+      font-weight: 650;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* Phase Sections */
+    .phase-section {
+      margin-bottom: 30px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper-elevated);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    .phase-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      padding: 16px 20px;
+      background: var(--paper-deep);
+      border-bottom: 1px solid var(--line);
+    }
+    .phase-title-wrap {
+      display: grid;
+      gap: 3px;
+    }
+    .phase-kicker {
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--colbun-blue);
+    }
+    .phase-header h3 {
+      font: 600 1.25rem/1.2 var(--body);
+      letter-spacing: -0.02em;
+    }
+    .phase-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .phase-score-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--paper-elevated);
+      border: 1px solid var(--line-strong);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .phase-toggle-all {
+      min-height: 36px;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--paper-elevated);
+      font-size: 0.76rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .phase-toggle-all:hover {
+      background: var(--leaf);
+      border-color: var(--green);
+    }
+
+    /* Individual Checklist Item */
+    .task-row {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr);
+      border-bottom: 1px solid var(--line);
+      transition: background-color 0.15s;
+    }
+    .task-row:last-child { border-bottom: none; }
+    .task-row.is-done {
+      background: rgba(223, 232, 216, 0.34);
+    }
+
+    .check-cell {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 13px;
+    }
+    .check-btn {
+      width: 44px;
+      height: 44px;
+      border: none;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      border-radius: 8px;
+    }
+    .check-btn:hover .check-box {
+      border-color: var(--green);
+      transform: scale(1.05);
+    }
+    .check-box {
+      width: 23px;
+      height: 23px;
+      border-radius: 6px;
+      border: 2px solid var(--line-strong);
+      background: #fff;
+      display: grid;
+      place-items: center;
+      transition: all 0.16s ease;
+      color: transparent;
+    }
+    .task-row.is-done .check-box {
+      background: var(--green);
+      border-color: var(--green);
+      color: #fff;
+    }
+
+    .task-details { min-width: 0; }
+    .task-details summary {
+      list-style: none;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto 1.2rem;
+      align-items: center;
+      gap: 12px;
+      min-height: 68px;
+      padding: 13px 20px 13px 2px;
+      cursor: pointer;
+    }
+    .task-details summary::-webkit-details-marker { display: none; }
+    .task-details summary:hover .task-title {
+      color: var(--green);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .task-main {
+      display: grid;
+      gap: 3px;
+    }
+    .task-title {
+      font-size: 0.99rem;
+      font-weight: 650;
+      line-height: 1.28;
+      transition: color 0.15s;
+    }
+    .task-row.is-done .task-title {
+      text-decoration: line-through;
+      text-decoration-color: rgba(24, 72, 58, 0.45);
+      color: var(--muted);
+    }
+    .task-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .badges {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .tag {
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.71rem;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .tag-pts { background: var(--colbun-sky); color: var(--colbun-blue); }
+    .tag-db { background: var(--leaf); color: var(--green); }
+    .tag-spark { background: var(--amber-bg); color: var(--amber); }
+    .tag-ml { background: var(--clay); color: var(--rust); }
+
+    .chevron {
+      justify-self: end;
+      width: 0.52rem;
+      height: 0.52rem;
+      border-right: 1.8px solid var(--muted);
+      border-bottom: 1.8px solid var(--muted);
+      transform: rotate(45deg);
+      transition: transform 0.16s ease;
+    }
+    .task-details[open] .chevron {
+      transform: rotate(225deg);
+    }
+
+    .task-body {
+      padding: 2px 20px 18px 2px;
+      color: var(--muted);
+      font-size: 0.89rem;
+      display: grid;
+      gap: 11px;
+    }
+    .task-body strong { color: var(--ink); }
+
+    .cmd-block {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #16241f;
+      color: #e9f2ee;
+      padding: 9px 12px;
+      border-radius: 7px;
+      font-family: var(--mono);
+      font-size: 0.77rem;
+      overflow-x: auto;
+    }
+    .cmd-block code {
+      white-space: pre;
+    }
+    .copy-btn {
+      flex-shrink: 0;
+      min-height: 32px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.24);
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-family: var(--body);
+      font-size: 0.73rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.18); }
+
+    .meta-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.79rem;
+    }
+    .note-field {
+      display: grid;
+      gap: 4px;
+    }
+    .note-field label {
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .note-field input {
+      width: 100%;
+      min-height: 38px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      font-size: 0.82rem;
+    }
+
+    .empty-state {
+      padding: 36px 24px;
+      text-align: center;
+      border: 1px dashed var(--line-strong);
+      border-radius: 12px;
+      color: var(--muted);
+    }
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding-block: 22px 34px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    footer .wrap {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .phase-section {
+        animation: riseIn 0.35s ease both;
+      }
+      @keyframes riseIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+    }
+
+    @media (max-width: 980px) {
+      .hero { grid-template-columns: 1fr; }
+      .scoreboard { grid-template-columns: 1fr; }
+      .roadmap { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .filter-list { display: flex; flex-wrap: wrap; }
+      .filter-btn { width: auto; }
+    }
+
+    @media (max-width: 640px) {
+      .wrap { width: calc(100% - 28px); }
+      .phase-mini-grid { grid-template-columns: repeat(2, 1fr); }
+      .task-details summary {
+        grid-template-columns: minmax(0, 1fr) 1rem;
+      }
+      .badges {
+        grid-column: 1;
+        justify-content: flex-start;
+      }
+      .chevron {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+    }
+
+    @media print {
+      .site-header, .sidebar, .copy-btn, .phase-toggle-all, .toolbar-links { display: none !important; }
+      body { background: #fff; }
+      .roadmap { grid-template-columns: 1fr; border-top: none; padding-block: 10px; }
+      .phase-section { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="masthead wrap">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 7v10l8 5 8-5V7l-8-5z"/>
+            <path d="M12 22V12"/>
+            <path d="M20 7l-8 5-8-5"/>
+          </svg>
+        </span>
+        <span class="brand-title">Quíbar</span>
+        <span class="brand-sub">Big Data &amp; MLlib</span>
+      </a>
+      <div class="header-meta">
+        <span class="pill-live" id="save-indicator">Checklist guardado localmente</span>
+        <span>Seminario &times; Big Data · Circuito Angostura</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="top">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Hoja de Ruta Interactiva · Evaluación 100 Puntos</p>
+        <h1 id="page-title">Analítica y ML para <em>Quíbar</em></h1>
+        <p class="hero-copy">
+          Control de avance paso a paso para la base de datos relacional en 3FN (<strong>bd_quibar_analytics</strong>),
+          generación de más de <strong>3,25 millones de eventos</strong> (~5,4M registros totales), procesamiento distribuido en
+          <strong>Apache Spark</strong>, modelos <strong>K-Means / Random Forest</strong> y los cinco reportes en <strong>Matplotlib</strong>.
+        </p>
+        <div class="hero-badges">
+          <span class="spec-chip">MariaDB / MySQL · 12 Tablas 3FN</span>
+          <span class="spec-chip">&gt; 3,25M Eventos Anónimos (0 PII)</span>
+          <span class="spec-chip">PySpark 4.2 JDBC Particionado</span>
+          <span class="spec-chip">MLlib: K-Means + Random Forest</span>
+        </div>
+      </div>
+
+      <figure class="arch-card" aria-label="Flujo arquitectónico de Quíbar Big Data">
+        <svg viewBox="0 0 560 300" role="img" aria-label="Diagrama de flujo Quíbar hacia MySQL, Apache Spark, MLlib y Reportes Matplotlib">
+          <defs>
+            <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#f3f6ef"/>
+              <stop offset="100%" stop-color="#e5efe9"/>
+            </linearGradient>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#18483a"/>
+            </marker>
+          </defs>
+          <rect width="560" height="300" fill="url(#bgGrad)"/>
+          <!-- River Biobío decorative contour -->
+          <path d="M-10,245 C110,210 190,275 320,235 C420,205 480,245 575,215" fill="none" stroke="#b9d8e6" stroke-width="18" stroke-linecap="round" opacity="0.55"/>
+
+          <!-- Stage 1 -->
+          <rect x="22" y="28" width="148" height="102" rx="10" fill="#ffffff" stroke="#9ab3a6" stroke-width="1.5"/>
+          <text x="34" y="50" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0076a8">FASE 1 · ORIGEN</text>
+          <text x="34" y="70" font-family="Georgia, serif" font-size="16" font-weight="700" fill="#182d26">Tótem Quíbar</text>
+          <text x="34" y="89" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">SQLite WAL + FastAPI</text>
+          <text x="34" y="105" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">Santa Bárbara · Ralco</text>
+          <text x="34" y="120" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#18483a">sync-analytics CLI</text>
+
+          <!-- Stage 2 -->
+          <rect x="206" y="28" width="154" height="102" rx="10" fill="#ffffff" stroke="#18483a" stroke-width="2"/>
+          <text x="218" y="50" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#18483a">FASE 1–2 · MYSQL 3FN</text>
+          <text x="218" y="70" font-family="Georgia, serif" font-size="15.5" font-weight="700" fill="#182d26">bd_quibar_analytics</text>
+          <text x="218" y="89" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">680k sesiones · 1 tótem único</text>
+          <text x="218" y="105" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">&gt; 3,49M eventos UI/API</text>
+          <text x="218" y="120" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#8a3b24">~5,09M filas totales</text>
+
+          <!-- Stage 3 -->
+          <rect x="396" y="28" width="142" height="102" rx="10" fill="#ffffff" stroke="#0076a8" stroke-width="1.8"/>
+          <text x="408" y="50" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#0076a8">FASE 3–4 · PROCESO</text>
+          <text x="408" y="70" font-family="Georgia, serif" font-size="16" font-weight="700" fill="#182d26">Apache Spark</text>
+          <text x="408" y="89" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">JDBC 8 particiones</text>
+          <text x="408" y="105" font-family="system-ui, sans-serif" font-size="11" fill="#4e6157">JOINs + Agregaciones</text>
+          <text x="408" y="120" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#0076a8">K-Means &amp; RandomForest</text>
+
+          <!-- Stage 4 Bottom Bar -->
+          <rect x="22" y="168" width="516" height="98" rx="10" fill="#182d26"/>
+          <text x="38" y="191" font-family="system-ui, sans-serif" font-size="10" font-weight="800" fill="#8bbb2f" letter-spacing="1.1">FASE 3–5 · ENTREGABLES ANALÍTICOS MATPLOTLIB Y TOMA DE DECISIONES</text>
+          <g font-family="system-ui, sans-serif" font-size="11" fill="#f6f4ed">
+            <rect x="36" y="204" width="92" height="46" rx="6" fill="#234238"/>
+            <text x="45" y="223" font-weight="700">R1 Temporal</text>
+            <text x="45" y="239" font-size="9.5" fill="#b9cbc2">Mensual/Hora</text>
+
+            <rect x="136" y="204" width="96" height="46" rx="6" fill="#234238"/>
+            <text x="145" y="223" font-weight="700">R2 Comparativo</text>
+            <text x="145" y="239" font-size="9.5" fill="#b9cbc2">Sector y Clima</text>
+
+            <rect x="240" y="204" width="96" height="46" rx="6" fill="#2b4f43" stroke="#8bbb2f" stroke-width="1"/>
+            <text x="249" y="223" font-weight="700">R3 K-Means</text>
+            <text x="249" y="239" font-size="9.5" fill="#d8ebc2">Embudo + ML</text>
+
+            <rect x="344" y="204" width="92" height="46" rx="6" fill="#234238"/>
+            <text x="353" y="223" font-weight="700">R4 Latencia</text>
+            <text x="353" y="239" font-size="9.5" fill="#b9cbc2">IA y Valhalla</text>
+
+            <rect x="444" y="204" width="80" height="46" rx="6" fill="#2b4f43" stroke="#00b2e6" stroke-width="1"/>
+            <text x="452" y="223" font-weight="700">R5 RF ML</text>
+            <text x="452" y="239" font-size="9.5" fill="#bfe8f7">Predicción QR</text>
+          </g>
+
+          <!-- Connectors -->
+          <line x1="170" y1="79" x2="201" y2="79" stroke="#18483a" stroke-width="2" marker-end="url(#arrow)"/>
+          <line x1="360" y1="79" x2="391" y2="79" stroke="#18483a" stroke-width="2" marker-end="url(#arrow)"/>
+          <path d="M467,130 L467,150 L280,150 L280,163" fill="none" stroke="#18483a" stroke-width="2" marker-end="url(#arrow)"/>
+        </svg>
+        <figcaption class="arch-caption">
+          <span><strong>Circuito:</strong> Santa Bárbara · Huequecura · Ralco · Quilaco</span>
+          <span>Flujo oficial exigido en ActividadFormativaBigData.docx</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- Scoreboard -->
+    <section class="scoreboard" aria-label="Indicadores de progreso del proyecto">
+      <div class="metric-box">
+        <div class="metric-head">
+          <span class="metric-label">Avance de Hitos</span>
+          <span class="metric-big tabular"><span id="done-count">0</span><small>/ <span id="total-count">22</span> completados</small></span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="task-progressbar">
+          <div class="progress-fill" id="task-progress-fill"></div>
+        </div>
+        <div class="metric-foot">
+          <span id="pct-label" class="tabular">0% del roadmap completado</span>
+          <span id="pending-label" class="tabular">22 pendientes</span>
+        </div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-head">
+          <span class="metric-label">Escala de Apreciación</span>
+          <span class="metric-big tabular"><span id="score-points">0</span><small>/ 100 pts</small></span>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="score-progress-fill"></div>
+        </div>
+        <div class="metric-foot">
+          <span>Puntaje estimado según rúbrica</span>
+          <strong id="grade-status">En preparación</strong>
+        </div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-head">
+          <span class="metric-label">Estado Rápido por Fase (clic para filtrar)</span>
+        </div>
+        <div class="phase-mini-grid" id="phase-mini-grid"></div>
+        <div class="metric-foot">
+          <span>Fases 1–2: Base y Datos</span>
+          <span>Fases 3–5: Spark, ML e Informe</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Checklist Workspace -->
+    <section class="roadmap" aria-labelledby="checklist-heading">
+      <aside class="sidebar" aria-label="Filtros y acciones del checklist">
+        <div class="control-group">
+          <label class="eyebrow" for="search-input">Buscar entregable</label>
+          <div class="search-box">
+            <input id="search-input" type="search" placeholder="Ej. KMeans, 3FN, Valhalla, R4…">
+          </div>
+        </div>
+
+        <div class="control-group">
+          <p class="eyebrow" id="state-filter-label">Estado</p>
+          <div class="filter-list" role="group" aria-labelledby="state-filter-label" id="state-filters">
+            <button class="filter-btn" type="button" data-state="all" aria-pressed="true">
+              <span>Todos los hitos</span><span class="filter-count tabular" data-count-state="all">0</span>
+            </button>
+            <button class="filter-btn" type="button" data-state="pending" aria-pressed="false">
+              <span>Pendientes</span><span class="filter-count tabular" data-count-state="pending">0</span>
+            </button>
+            <button class="filter-btn" type="button" data-state="done" aria-pressed="false">
+              <span>Completados</span><span class="filter-count tabular" data-count-state="done">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <p class="eyebrow" id="phase-filter-label">Etapa del Roadmap</p>
+          <div class="filter-list" role="group" aria-labelledby="phase-filter-label" id="phase-filters">
+            <button class="filter-btn" type="button" data-phase="all" aria-pressed="true">
+              <span>Todas las fases</span><span class="filter-count tabular" data-count-phase="all">22</span>
+            </button>
+            <button class="filter-btn" type="button" data-phase="F1" aria-pressed="false">
+              <span>F1 · BD 3FN y Quíbar</span><span class="filter-count tabular" data-count-phase="F1">5</span>
+            </button>
+            <button class="filter-btn" type="button" data-phase="F2" aria-pressed="false">
+              <span>F2 · Carga &gt; 3M Datos</span><span class="filter-count tabular" data-count-phase="F2">4</span>
+            </button>
+            <button class="filter-btn" type="button" data-phase="F3" aria-pressed="false">
+              <span>F3 · Spark + R1, R2, R4</span><span class="filter-count tabular" data-count-phase="F3">5</span>
+            </button>
+            <button class="filter-btn" type="button" data-phase="F4" aria-pressed="false">
+              <span>F4 · MLlib + R3, R5</span><span class="filter-count tabular" data-count-phase="F4">4</span>
+            </button>
+            <button class="filter-btn" type="button" data-phase="F5" aria-pressed="false">
+              <span>F5 · Informe y Defensa</span><span class="filter-count tabular" data-count-phase="F5">4</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="action-stack">
+          <button class="btn-tool" type="button" id="btn-export">
+            <span>Exportar avance (.json)</span><span aria-hidden="true">↓</span>
+          </button>
+          <button class="btn-tool" type="button" id="btn-import">
+            <span>Importar avance (.json)</span><span aria-hidden="true">↑</span>
+          </button>
+          <input type="file" id="import-file" accept="application/json" hidden>
+          <button class="btn-tool" type="button" id="btn-print">
+            <span>Imprimir / Guardar PDF</span><span aria-hidden="true">⎙</span>
+          </button>
+          <button class="btn-tool danger" type="button" id="btn-reset">
+            <span>Restablecer avance base</span><span aria-hidden="true">↺</span>
+          </button>
+        </div>
+      </aside>
+
+      <div>
+        <div class="list-toolbar">
+          <h2 id="checklist-heading">Checklist de Implementación</h2>
+          <div class="toolbar-links">
+            <span id="visible-summary" class="tabular" role="status"></span>
+            <button class="link-btn" type="button" id="btn-expand-all">Expandir detalles</button>
+            <button class="link-btn" type="button" id="btn-collapse-all">Contraer todo</button>
+          </div>
+        </div>
+
+        <div id="phases-container"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Quíbar · Proyecto Integrado Seminario &amp; Big Data (Inacap · Semestre 8)</span>
+      <span>Almacenamiento local automático · Cero dependencias de red externa</span>
+    </div>
+  </footer>
+
+  <script>
+    const STORAGE_KEY = "quibar_bigdata_roadmap_v1";
+    const inDocsSubdir = window.location.pathname.includes("/docs/");
+    const repoPrefix = inDocsSubdir ? "../" : "quibar/";
+
+    const PHASES = [
+      {
+        id: "F1",
+        kicker: "Fase 1 · 15 puntos rúbrica",
+        title: "Base de Datos Analítica 3FN e Integración en Quíbar",
+        points: 15
+      },
+      {
+        id: "F2",
+        kicker: "Fase 2 · 10 puntos rúbrica",
+        title: "Semilla Territorial y Generación Masiva (> 3,25M Eventos)",
+        points: 10
+      },
+      {
+        id: "F3",
+        kicker: "Fase 3 · 35 puntos rúbrica",
+        title: "Motor Apache Spark + Reportes Descriptivos y Operativos (R1, R2, R4)",
+        points: 35
+      },
+      {
+        id: "F4",
+        kicker: "Fase 4 · 20 puntos rúbrica",
+        title: "Machine Learning en PySpark MLlib + Reportes Avanzados (R3, R5)",
+        points: 20
+      },
+      {
+        id: "F5",
+        kicker: "Fase 5 · 20 puntos rúbrica",
+        title: "Interpretación de Negocio, Informe Técnico y Defensa Grupal",
+        points: 20
+      }
+    ];
+
+    const TASKS = [
+      {
+        id: "f1-contexto",
+        phase: "F1",
+        title: "Contextualizar Quíbar, problemática territorial y justificación Big Data",
+        subtitle: "Criterio 1 · Vinculación directa con el proyecto de Seminario (Circuito Angostura)",
+        points: 5,
+        kind: "db",
+        kindLabel: "Arquitectura",
+        defaultDone: true,
+        goal: "Documentar el rol del tótem táctil Quíbar en Santa Bárbara, Huequecura, Ralco y Quilaco, identificando fuentes de telemetría anónima y por qué el volumen multimillonario de eventos requiere MySQL + Apache Spark.",
+        closure: "Problema, objetivo general, fuentes operacionales y flujo Quíbar → MySQL → PySpark → Matplotlib trazados sin ambigüedad.",
+        files: [["PRODUCT.md", "PRODUCT.md"], ["README.md", "README.md"]],
+        cmd: ""
+      },
+      {
+        id: "f1-modelo",
+        phase: "F1",
+        title: "Diseñar el modelo lógico relacional normalizado en 3FN (12 tablas)",
+        subtitle: "Criterio 2 · Entidades, claves primarias/foráneas, cardinalidades e integridad",
+        points: 4,
+        kind: "db",
+        kindLabel: "Modelo 3FN",
+        defaultDone: true,
+        goal: "Separar dimensiones territoriales (tb_comuna, tb_sector, tb_categoria_lugar, tb_totem, tb_lugar, tb_contexto_climatico) y hechos de alta frecuencia (tb_sesion_visitante, tb_evento_interaccion, tb_consulta_ruta, tb_parada_ruta, tb_consulta_asistente, tb_ml_segmentacion_sesiones).",
+        closure: "Sin dependencias transitivas, soporte N:M en paradas de ruta y claves numéricas UNSIGNED listas para particionamiento JDBC.",
+        files: [["01_schema_bd_quibar_analytics.sql", "analytics/sql/01_schema_bd_quibar_analytics.sql"]],
+        cmd: "mariadb -u nicolas -p -D bd_quibar_analytics -e \"SHOW TABLES;\""
+      },
+      {
+        id: "f1-ddl",
+        phase: "F1",
+        title: "Ejecutar script SQL de creación de bd_quibar_analytics en MariaDB",
+        subtitle: "Entregable oficial: Script de base de datos con InnoDB, utf8mb4 e índices compuestos",
+        points: 3,
+        kind: "db",
+        kindLabel: "SQL DDL",
+        defaultDone: true,
+        goal: "Crear físicamente el esquema bd_quibar_analytics con restricciones FOREIGN KEY activas e índices compuestos para cruces rápidos por fecha, tótem, sesión, lugar y modo IA.",
+        closure: "Las 12 tablas existen en MariaDB con collation utf8mb4_unicode_ci y claves foráneas verificadas.",
+        files: [["01_schema_bd_quibar_analytics.sql", "analytics/sql/01_schema_bd_quibar_analytics.sql"], ["db_config.py", "analytics/db_config.py"]],
+        cmd: "mariadb -u nicolas -p < quibar/analytics/sql/01_schema_bd_quibar_analytics.sql"
+      },
+      {
+        id: "f1-telemetria",
+        phase: "F1",
+        title: "Integrar telemetría de sesiones efímeras y CLI sync-analytics en Quíbar",
+        subtitle: "Migración Alembic 0006 + backend/analytics.py + lib/metrics.ts offline-first",
+        points: 2,
+        kind: "db",
+        kindLabel: "Quíbar App",
+        defaultDone: true,
+        goal: "Capturar sesiones anónimas (hash SHA-256 sin PII), clics en comercios y atractivos, rutas Valhalla, paradas confirmadas, voz Piper y modo Ollama (ia_local vs basico), sincronizando con MySQL sin afectar la operación offline en SQLite.",
+        closure: "Endpoints públicos y comando python -m backend.cli sync-analytics operativos.",
+        files: [["analytics.py", "backend/analytics.py"], ["0006_analytics_telemetry.py", "backend/migrations/versions/0006_analytics_telemetry.py"], ["metrics.ts", "lib/metrics.ts"]],
+        cmd: "cd quibar && .venv/bin/python -m backend.cli sync-analytics"
+      },
+      {
+        id: "f1-tests",
+        phase: "F1",
+        title: "Validar cero regresiones en suites backend, frontend y build de Quíbar",
+        subtitle: "48 pruebas unittest + Vitest + compilación TypeScript/Vite limpia",
+        points: 1,
+        kind: "db",
+        kindLabel: "QA App",
+        defaultDone: true,
+        goal: "Comprobar que la ampliación analítica preserva moderación, seguridad CSRF, rutas Valhalla, teselas MBTiles y tiempos de reinicio de 60 s.",
+        closure: "48/48 pruebas backend aprobadas, suite Vitest verde y dist/ compilado sin errores.",
+        files: [["test_analytics.py", "backend/test_analytics.py"], ["test_stack.py", "backend/test_stack.py"]],
+        cmd: "cd quibar && .venv/bin/python -m unittest backend.test_quibar backend.test_stack backend.test_territory backend.test_routes backend.test_demo_points backend.test_analytics -v && npm test -- --run"
+      },
+
+      {
+        id: "f2-semilla",
+        phase: "F2",
+        title: "Sembrar catálogo real/demo de Quíbar, sectores y el único tótem (Angostura)",
+        subtitle: "Criterio 3 · Único punto de origen en Centro de Visitantes hacia todo el circuito",
+        points: 2,
+        kind: "db",
+        kindLabel: "Semilla",
+        defaultDone: true,
+        goal: "Registrar estrictamente el único tótem físico de Quíbar (id_totem = 1, Huequecura -37.7106, -71.8155) y los 64 lugares del circuito Santa Bárbara, Huequecura, Ralco y Quilaco con distancias viales reales desde esa estación.",
+        closure: "tb_totem contiene exactamente 1 registro verificado y tb_lugar las 64 fichas aprobadas.",
+        files: [["generar_datos_bigdata.py", "analytics/generar_datos_bigdata.py"], ["catalog.json", "data/catalog.json"]],
+        cmd: "mariadb -u nicolas -p -D bd_quibar_analytics -e \"SELECT id_totem, codigo_totem, nombre_totem FROM tb_totem;\""
+      },
+      {
+        id: "f2-clima",
+        phase: "F2",
+        title: "Generar serie climática horaria WMO 2025–2026 (83.280 observaciones)",
+        subtitle: "Contexto meteorológico precordillerano coherente con Open-Meteo de Quíbar",
+        points: 2,
+        kind: "db",
+        kindLabel: "Datos Clima",
+        defaultDone: true,
+        goal: "Modelar temperatura, humedad y condición WMO (Despejado, Lluvia, Nieve, Niebla, Tormenta) por hora y sector para evaluar cómo el clima altera el uso peatonal/vehicular y los rubros visitados.",
+        closure: "83.280 filas cargadas en tb_contexto_climatico sin duplicados (uk_clima_sector_hora).",
+        files: [["generar_datos_bigdata.py", "analytics/generar_datos_bigdata.py"]],
+        cmd: "mariadb -u nicolas -p -D bd_quibar_analytics -e \"SELECT condicion_wmo, COUNT(*) FROM tb_contexto_climatico GROUP BY condicion_wmo;\""
+      },
+      {
+        id: "f2-masivo",
+        phase: "F2",
+        title: "Poblar > 3.250.000 eventos anónimos (~5,4M registros totales en BD)",
+        subtitle: "Supera más de 3 veces el mínimo exigido (1.000.000) con carga LOAD DATA LOCAL INFILE",
+        points: 4,
+        kind: "db",
+        kindLabel: "Big Data >3M",
+        defaultDone: true,
+        goal: "Generar 680.000 sesiones, > 3,25M eventos UI/API, ~490k rutas Valhalla, ~420k paradas sugeridas/confirmadas y ~360k consultas IA con correlaciones causales para Machine Learning y cero información personal.",
+        closure: "tb_evento_interaccion supera los 3.250.000 registros y la base supera los 5.000.000 de filas totales.",
+        files: [["generar_datos_bigdata.py", "analytics/generar_datos_bigdata.py"]],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/generar_datos_bigdata.py --verify-only"
+      },
+      {
+        id: "f2-integridad",
+        phase: "F2",
+        title: "Auditar conteos por tabla, anonimización e integridad referencial (0 huérfanos)",
+        subtitle: "Verificación automática de claves foráneas y calidad de datos",
+        points: 2,
+        kind: "db",
+        kindLabel: "Calidad BD",
+        defaultDone: true,
+        goal: "Comprobar mediante consultas LEFT JOIN anti-join que ningún evento, ruta, parada o sesión apunte a claves inexistentes y que no existan campos con nombres, correos o RUT de visitantes.",
+        closure: "0 filas huérfanas con FOREIGN_KEY_CHECKS = 1 activo.",
+        files: [["generar_datos_bigdata.py", "analytics/generar_datos_bigdata.py"]],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/generar_datos_bigdata.py --verify-only"
+      },
+
+      {
+        id: "f3-spark-jdbc",
+        phase: "F3",
+        title: "Construir conector PySpark con lectura JDBC particionada paralela",
+        subtitle: "Criterio 4 (5 pts) · SparkSession conectada directo a MariaDB sin agotar memoria",
+        points: 5,
+        kind: "spark",
+        kindLabel: "PySpark Core",
+        defaultDone: false,
+        goal: "Implementar spark_common.py configurando SparkSession local[*], driver MySQL JDBC y lectura paralela por rangos numéricos (partitionColumn, lowerBound, upperBound, numPartitions=8, fetchsize=5000).",
+        closure: "Spark carga y cuenta los > 3,25M de eventos desde MariaDB en segundos y sin OutOfMemoryError.",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/spark_common.py"
+      },
+      {
+        id: "f3-reporte1",
+        phase: "F3",
+        title: "Desarrollar Reporte N°1 (Temporal): Evolución mensual y perfil horario del tótem",
+        subtitle: "Criterio 5 (10 pts) · Estacionalidad turística y horas punta en el Centro de Visitantes",
+        points: 10,
+        kind: "spark",
+        kindLabel: "Reporte 1",
+        defaultDone: false,
+        goal: "Responder cómo evoluciona mensualmente y por franja horaria el flujo de sesiones, intensidad de interacciones y conversiones QR del único tótem Quíbar mediante JOINs y funciones de fecha en Spark.",
+        closure: "Script funcional en Spark + gráfico PNG Matplotlib con serie mensual y curva horaria rotulada.",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/reportes/reporte1_temporal_uso.py"
+      },
+      {
+        id: "f3-reporte2",
+        phase: "F3",
+        title: "Desarrollar Reporte N°2 (Comparativo): Sectores destino, categorías y clima",
+        subtitle: "Criterio 6 (10 pts) · Caminatas locales en Huequecura vs viajes en auto a Ralco/Santa Bárbara",
+        points: 10,
+        kind: "spark",
+        kindLabel: "Reporte 2",
+        defaultDone: false,
+        goal: "Cruzar en Spark las rutas originadas en el único tótem con los lugares destino, sectores y contexto climático WMO para comparar demanda y cambio modal walking/driving.",
+        closure: "Script PySpark con múltiples JOINs + gráfico comparativo Matplotlib exportado en alta resolución.",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/reportes/reporte2_comparativo_territorial.py"
+      },
+      {
+        id: "f3-reporte4",
+        phase: "F3",
+        title: "Desarrollar Reporte N°4 (Rendimiento): Modos Ollama (docker/remote/native), Valhalla y Piper",
+        subtitle: "Criterio 8 (8 pts) · Latencias p50/p95 del tótem único y cortes viales 171",
+        points: 8,
+        kind: "spark",
+        kindLabel: "Reporte 4",
+        defaultDone: false,
+        goal: "Calcular en Spark percentiles p50/p95 (percentile_approx), tasa de fallback de Ollama según modo operativo del tótem (docker CPU vs remote Tailscale vs native), rutas fallidas SIN_CAMINO_171 y abandono en horas punta.",
+        closure: "Indicadores técnicos calculados en Spark + panel visual Matplotlib de rendimiento del tótem.",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/reportes/reporte4_rendimiento_plataforma.py"
+      },
+      {
+        id: "f3-regla-spark",
+        phase: "F3",
+        title: "Verificar cumplimiento estricto: procesamiento 100% en Spark (no SQL/Pandas)",
+        subtitle: "Requisito excluyente secciones 5 y 7 de ActividadFormativaBigData.docx",
+        points: 2,
+        kind: "spark",
+        kindLabel: "Regla Pauta",
+        defaultDone: false,
+        goal: "Asegurar que ninguna tabla se agregue mediante queries SQL embebidas en el motor MySQL ni en Pandas, llamando a .toPandas() únicamente sobre las pocas filas resumidas que recibe Matplotlib.",
+        closure: "Revisión de código aprobada en los 5 scripts: lecturas limpias de tabla y transformaciones nativas PySpark.",
+        files: [],
+        cmd: ""
+      },
+
+      {
+        id: "f4-reporte3-kmeans",
+        phase: "F4",
+        title: "Desarrollar Reporte N°3 (Comportamiento + ML No Supervisado K-Means)",
+        subtitle: "Criterio 7 (10 pts) · Embudo de uso del tótem + segmentación de 680k sesiones",
+        points: 10,
+        kind: "ml",
+        kindLabel: "ML K-Means",
+        defaultDone: false,
+        goal: "Construir en Spark el embudo INICIO_SESION → CLICK_FICHA → CALCULO_RUTA → PARADA_CONFIRMADA → QR_MOSTRADO y entrenar VectorAssembler + StandardScaler + KMeans evaluado con coeficiente Silhouette.",
+        closure: "Arquetipos de visitantes identificados e interpretados + gráfico doble Matplotlib (embudo y clústeres).",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/reportes/reporte3_comportamiento_clustering_ml.py"
+      },
+      {
+        id: "f4-reporte5-rf",
+        phase: "F4",
+        title: "Desarrollar Reporte N°5 (Estratégico + ML Supervisado Random Forest)",
+        subtitle: "Criterio 9 (8 pts) · Brechas de conversión + predicción de QR y paradas",
+        points: 8,
+        kind: "ml",
+        kindLabel: "ML Supervisado",
+        defaultDone: false,
+        goal: "Cruzar visibilidad vs conversión por ficha y entrenar un pipeline supervisado (StringIndexer + OneHotEncoder + RandomForestClassifier / LogisticRegression, split 80/20, AUC-ROC y F1) extrayendo importancia de variables.",
+        closure: "Modelo entrenado sobre datos masivos + gráfico Matplotlib de importancia de factores y cuadrantes estratégicos.",
+        files: [],
+        cmd: "../unidad2/.venv/bin/python quibar/analytics/reportes/reporte5_estrategico_prediccion_ml.py"
+      },
+      {
+        id: "f4-persistencia-ml",
+        phase: "F4",
+        title: "Persistir segmentación y probabilidades ML en tb_ml_segmentacion_sesiones",
+        subtitle: "Cierre del ciclo analítico escribiendo resultados desde Spark hacia MariaDB",
+        points: 1,
+        kind: "ml",
+        kindLabel: "Write-back DB",
+        defaultDone: false,
+        goal: "Guardar por lotes JDBC en tb_ml_segmentacion_sesiones el clúster asignado y la probabilidad estimada de conversión/abandono para habilitar consultas ejecutivas futuras.",
+        closure: "Tabla tb_ml_segmentacion_sesiones poblada y consultable en bd_quibar_analytics.",
+        files: [],
+        cmd: "mariadb -u nicolas -p -D bd_quibar_analytics -e \"SELECT nombre_arquetipo, COUNT(*) FROM tb_ml_segmentacion_sesiones GROUP BY nombre_arquetipo;\""
+      },
+      {
+        id: "f4-runner-graficos",
+        phase: "F4",
+        title: "Ejecutar orquestador completo y auditar los 5 gráficos PNG (150 dpi)",
+        subtitle: "Entregable oficial: Código fuente Python + 5 visualizaciones con unidades y leyendas",
+        points: 1,
+        kind: "ml",
+        kindLabel: "5 Gráficos",
+        defaultDone: false,
+        goal: "Correr ejecutar_todo_bigdata.py verificando que los 5 gráficos incorporen título claro, ejes etiquetados, unidades de medida (ms, %, sesiones, km) y leyendas legibles.",
+        closure: "5 archivos PNG y sus resúmenes CSV generados sin errores en analytics/salidas/.",
+        files: [],
+        cmd: "MPLBACKEND=Agg ../unidad2/.venv/bin/python quibar/analytics/ejecutar_todo_bigdata.py"
+      },
+
+      {
+        id: "f5-interpretacion",
+        phase: "F5",
+        title: "Redactar interpretación y estrategias para las 5 preguntas de cada reporte",
+        subtitle: "Criterio 10 (10 pts) · Patrones, causas y decisiones territoriales para Quíbar",
+        points: 10,
+        kind: "spark",
+        kindLabel: "Estrategia",
+        defaultDone: false,
+        goal: "Responder para cada reporte: (1) qué informa, (2) qué tendencias muestra, (3) qué factores lo explican, (4) qué decisiones tomar (ej. migrar tótems CPU a GPU/Remoto, completar fotos/WhatsApp en fichas, corregir caminos OSM 171) y (5) aporte al proyecto de Seminario.",
+        closure: "25 respuestas fundamentadas (5 preguntas × 5 reportes) conectadas con cifras reales obtenidas en Spark.",
+        files: [],
+        cmd: ""
+      },
+      {
+        id: "f5-informe",
+        phase: "F5",
+        title: "Elaborar el Informe Técnico completo según las 12 secciones de la pauta",
+        subtitle: "Criterio 11 (5 pts) · Documento Word / PDF formal del equipo",
+        points: 5,
+        kind: "db",
+        kindLabel: "Informe DOCX",
+        defaultDone: false,
+        goal: "Integrar portada, introducción, contextualización, problemática, arquitectura Big Data, diseño y justificación 3FN, generación >3M datos, configuración Spark, los 5 reportes con código y gráficos, estrategias, conclusiones y bibliografía.",
+        closure: "Informe técnico revisado, con diagramas nítidos, tablas formateadas y ortografía cuidada.",
+        files: [],
+        cmd: ""
+      },
+      {
+        id: "f5-empaquetado",
+        phase: "F5",
+        title: "Consolidar carpeta final de 7 entregables exigidos en la sección 9",
+        subtitle: "Informe + Modelo BD + Script SQL + Generador + Scripts Spark + 5 PNG + Presentación",
+        points: 2,
+        kind: "db",
+        kindLabel: "Entrega",
+        defaultDone: false,
+        goal: "Verificar que todos los archivos solicitados estén ordenados, sin contraseñas sensibles expuestas y con instrucciones claras de reproducción.",
+        closure: "Checklist de los 7 entregables de la tabla 9 verificado al 100 %.",
+        files: [],
+        cmd: ""
+      },
+      {
+        id: "f5-defensa",
+        phase: "F5",
+        title: "Preparar presentación final y ensayo de modificación de código en vivo",
+        subtitle: "Criterio 12 (3 pts) · Todos los integrantes explican y ejecutan PySpark",
+        points: 3,
+        kind: "ml",
+        kindLabel: "Defensa",
+        defaultDone: false,
+        goal: "Distribuir los 5 reportes y la explicación de BD/ML entre el equipo de Seminario, practicando cambios rápidos en vivo (ej. filtrar otro sector, cambiar k en K-Means o umbral de latencia) según consideración 12 de la guía.",
+        closure: "Demostración fluida con MariaDB + Spark listos para ejecutar frente al docente.",
+        files: [],
+        cmd: ""
+      }
+    ];
+
+    function defaultState() {
+      const checked = {};
+      for (const t of TASKS) checked[t.id] = Boolean(t.defaultDone);
+      return { checked, notes: {} };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        const base = defaultState();
+        return {
+          checked: { ...base.checked, ...(parsed.checked || {}) },
+          notes: { ...(parsed.notes || {}) }
+        };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    let state = loadState();
+    let activeStateFilter = "all";
+    let activePhaseFilter = "all";
+    let searchQuery = "";
+
+    function saveState(msg = "Guardado automáticamente") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const pill = document.getElementById("save-indicator");
+        pill.textContent = msg;
+      } catch {
+        // Ignore storage quota errors in restricted modes
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function kindTagClass(kind) {
+      if (kind === "ml") return "tag-ml";
+      if (kind === "spark") return "tag-spark";
+      return "tag-db";
+    }
+
+    function matchesFilters(task) {
+      const isDone = Boolean(state.checked[task.id]);
+      if (activeStateFilter === "done" && !isDone) return false;
+      if (activeStateFilter === "pending" && isDone) return false;
+      if (activePhaseFilter !== "all" && task.phase !== activePhaseFilter) return false;
+      if (searchQuery) {
+        const note = state.notes[task.id] || "";
+        const hay = `${task.title} ${task.subtitle} ${task.goal} ${task.closure} ${task.kindLabel} ${note}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    }
+
+    function renderBoard() {
+      const container = document.getElementById("phases-container");
+      const openIds = new Set(
+        [...container.querySelectorAll("details.task-details[open]")].map(d => d.dataset.id)
+      );
+
+      let html = "";
+      let visibleTasks = 0;
+
+      for (const phase of PHASES) {
+        const phaseTasks = TASKS.filter(t => t.phase === phase.id);
+        const visibleInPhase = phaseTasks.filter(matchesFilters);
+        if (!visibleInPhase.length) continue;
+
+        visibleTasks += visibleInPhase.length;
+        const doneInPhase = phaseTasks.filter(t => state.checked[t.id]).length;
+        const earnedPhasePts = phaseTasks.reduce((acc, t) => acc + (state.checked[t.id] ? t.points : 0), 0);
+        const allPhaseDone = doneInPhase === phaseTasks.length;
+
+        html += `
+          <section class="phase-section" data-phase-section="${phase.id}">
+            <header class="phase-header">
+              <div class="phase-title-wrap">
+                <span class="phase-kicker">${escapeHtml(phase.kicker)}</span>
+                <h3>${escapeHtml(phase.title)}</h3>
+              </div>
+              <div class="phase-actions">
+                <span class="phase-score-badge tabular">${doneInPhase}/${phaseTasks.length} hitos · ${earnedPhasePts}/${phase.points} pts</span>
+                <button class="phase-toggle-all" type="button" data-mark-phase="${phase.id}">
+                  ${allPhaseDone ? "Desmarcar fase" : "Completar fase"}
+                </button>
+              </div>
+            </header>
+            <div class="phase-tasks">
+        `;
+
+        for (const task of visibleInPhase) {
+          const done = Boolean(state.checked[task.id]);
+          const isOpen = openIds.has(task.id);
+          const noteVal = state.notes[task.id] || "";
+          const filesHtml = (task.files && task.files.length)
+            ? `<div class="meta-links"><strong>Archivos:</strong> ${task.files.map(([label, rel]) => `<a href="${escapeHtml(repoPrefix + rel)}">${escapeHtml(label)}</a>`).join(" · ")}</div>`
+            : "";
+          const cmdHtml = task.cmd
+            ? `<div class="cmd-block"><code>${escapeHtml(task.cmd)}</code><button class="copy-btn" type="button" data-copy="${escapeHtml(task.cmd)}">Copiar comando</button></div>`
+            : "";
+
+          html += `
+            <div class="task-row ${done ? "is-done" : ""}" data-task-row="${task.id}">
+              <div class="check-cell">
+                <button class="check-btn" type="button" role="checkbox" aria-checked="${done}" aria-label="Marcar ${escapeHtml(task.title)}" data-toggle="${task.id}">
+                  <span class="check-box" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </span>
+                </button>
+              </div>
+              <details class="task-details" data-id="${task.id}" ${isOpen ? "open" : ""}>
+                <summary>
+                  <span class="task-main">
+                    <span class="task-title">${escapeHtml(task.title)}</span>
+                    <span class="task-sub">${escapeHtml(task.subtitle)}</span>
+                  </span>
+                  <span class="badges">
+                    <span class="tag ${kindTagClass(task.kind)}">${escapeHtml(task.kindLabel)}</span>
+                    <span class="tag tag-pts tabular">${task.points} ${task.points === 1 ? "pt" : "pts"}</span>
+                  </span>
+                  <span class="chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="task-body">
+                  <p><strong>Objetivo técnico:</strong> ${escapeHtml(task.goal)}</p>
+                  <p><strong>Criterio de logro:</strong> ${escapeHtml(task.closure)}</p>
+                  ${filesHtml}
+                  ${cmdHtml}
+                  <div class="note-field">
+                    <label for="note-${task.id}">Responsable / Nota del equipo:</label>
+                    <input id="note-${task.id}" type="text" data-note="${task.id}" value="${escapeHtml(noteVal)}" placeholder="Ej. Nicolás · medido en 42 s / Silhouette = 0.54…">
+                  </div>
+                </div>
+              </details>
+            </div>
+          `;
+        }
+
+        html += `</div></section>`;
+      }
+
+      if (!visibleTasks) {
+        html = `<div class="empty-state"><p>No hay hitos que coincidan con el filtro o búsqueda actual.</p></div>`;
+      }
+
+      container.innerHTML = html;
+      updateMetrics(visibleTasks);
+    }
+
+    function updateMetrics(visibleTasks) {
+      const total = TASKS.length;
+      const done = TASKS.filter(t => state.checked[t.id]).length;
+      const pending = total - done;
+      const pct = Math.round((done / total) * 100);
+      const earnedPts = TASKS.reduce((acc, t) => acc + (state.checked[t.id] ? t.points : 0), 0);
+
+      document.getElementById("done-count").textContent = done;
+      document.getElementById("total-count").textContent = total;
+      document.getElementById("pct-label").textContent = `${pct}% del roadmap completado`;
+      document.getElementById("pending-label").textContent = pending === 1 ? "1 pendiente" : `${pending} pendientes`;
+      document.getElementById("task-progress-fill").style.width = `${pct}%`;
+      document.getElementById("task-progressbar").setAttribute("aria-valuenow", String(pct));
+
+      document.getElementById("score-points").textContent = earnedPts;
+      document.getElementById("score-progress-fill").style.width = `${earnedPts}%`;
+
+      const gradeEl = document.getElementById("grade-status");
+      if (earnedPts === 100) gradeEl.textContent = "Puntaje máximo listo (100/100)";
+      else if (earnedPts >= 75) gradeEl.textContent = "Etapa avanzada (ML e Informe)";
+      else if (earnedPts >= 25) gradeEl.textContent = "Base y datos listos para Spark";
+      else gradeEl.textContent = "Construyendo cimientos BD";
+
+      document.querySelector('[data-count-state="all"]').textContent = total;
+      document.querySelector('[data-count-state="pending"]').textContent = pending;
+      document.querySelector('[data-count-state="done"]').textContent = done;
+
+      document.querySelector('[data-count-phase="all"]').textContent = total;
+      const miniGrid = document.getElementById("phase-mini-grid");
+      miniGrid.innerHTML = PHASES.map(p => {
+        const pTasks = TASKS.filter(t => t.phase === p.id);
+        const pDone = pTasks.filter(t => state.checked[t.id]).length;
+        const complete = pDone === pTasks.length;
+        const el = document.querySelector(`[data-count-phase="${p.id}"]`);
+        if (el) el.textContent = `${pDone}/${pTasks.length}`;
+        return `
+          <button type="button" class="phase-pill ${complete ? "is-complete" : ""} tabular" data-jump-phase="${p.id}" title="Filtrar ${escapeHtml(p.title)}">
+            <strong>${p.id}</strong>
+            <span>${pDone}/${pTasks.length}</span>
+          </button>
+        `;
+      }).join("");
+
+      document.getElementById("visible-summary").textContent =
+        visibleTasks === total ? `Mostrando los ${total} hitos` : `Mostrando ${visibleTasks} de ${total} hitos`;
+    }
+
+    // Event Delegation for Checklist, Copy, Phase Bulk Toggle, Notes
+    document.getElementById("phases-container").addEventListener("click", async (e) => {
+      const toggleBtn = e.target.closest("[data-toggle]");
+      if (toggleBtn) {
+        const id = toggleBtn.dataset.toggle;
+        state.checked[id] = !state.checked[id];
+        saveState();
+        renderBoard();
+        return;
+      }
+
+      const phaseBtn = e.target.closest("[data-mark-phase]");
+      if (phaseBtn) {
+        const pid = phaseBtn.dataset.markPhase;
+        const pTasks = TASKS.filter(t => t.phase === pid);
+        const allDone = pTasks.every(t => state.checked[t.id]);
+        for (const t of pTasks) state.checked[t.id] = !allDone;
+        saveState(`Fase ${pid} actualizada`);
+        renderBoard();
+        return;
+      }
+
+      const copyBtn = e.target.closest("[data-copy]");
+      if (copyBtn) {
+        const cmd = copyBtn.dataset.copy;
+        try {
+          await navigator.clipboard.writeText(cmd);
+          const prev = copyBtn.textContent;
+          copyBtn.textContent = "¡Copiado!";
+          setTimeout(() => { copyBtn.textContent = prev; }, 1400);
+        } catch {
+          copyBtn.textContent = "Selecciona manual";
+        }
+      }
+    });
+
+    document.getElementById("phases-container").addEventListener("input", (e) => {
+      const input = e.target.closest("[data-note]");
+      if (!input) return;
+      state.notes[input.dataset.note] = input.value;
+      saveState("Nota guardada");
+    });
+
+    document.getElementById("phase-mini-grid").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-jump-phase]");
+      if (!btn) return;
+      const pid = btn.dataset.jumpPhase;
+      activePhaseFilter = activePhaseFilter === pid ? "all" : pid;
+      for (const b of document.querySelectorAll("#phase-filters .filter-btn")) {
+        b.setAttribute("aria-pressed", String(b.dataset.phase === activePhaseFilter));
+      }
+      renderBoard();
+    });
+
+    document.getElementById("state-filters").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-state]");
+      if (!btn) return;
+      activeStateFilter = btn.dataset.state;
+      for (const b of document.querySelectorAll("#state-filters .filter-btn")) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+      renderBoard();
+    });
+
+    document.getElementById("phase-filters").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-phase]");
+      if (!btn) return;
+      activePhaseFilter = btn.dataset.phase;
+      for (const b of document.querySelectorAll("#phase-filters .filter-btn")) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      }
+      renderBoard();
+    });
+
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      searchQuery = e.target.value.trim().toLowerCase();
+      renderBoard();
+    });
+
+    document.getElementById("btn-expand-all").addEventListener("click", () => {
+      for (const d of document.querySelectorAll("details.task-details")) d.open = true;
+    });
+
+    document.getElementById("btn-collapse-all").addEventListener("click", () => {
+      for (const d of document.querySelectorAll("details.task-details")) d.open = false;
+    });
+
+    document.getElementById("btn-export").addEventListener("click", () => {
+      const payload = {
+        project: "Quíbar Big Data & MLlib",
+        exported_at: new Date().toISOString(),
+        ...state
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "avance-roadmap-bigdata-quibar.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("btn-import").addEventListener("click", () => {
+      document.getElementById("import-file").click();
+    });
+
+    document.getElementById("import-file").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (parsed && typeof parsed.checked === "object") {
+          state = {
+            checked: { ...defaultState().checked, ...parsed.checked },
+            notes: { ...(parsed.notes || {}) }
+          };
+          saveState("Avance importado");
+          renderBoard();
+        }
+      } catch {
+        alert("El archivo JSON seleccionado no tiene un formato válido.");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    document.getElementById("btn-print").addEventListener("click", () => window.print());
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      if (!confirm("¿Restablecer las casillas y notas al estado base inicial (Fases 1 y 2 completadas)?")) return;
+      state = defaultState();
+      saveState("Estado base restablecido");
+      renderBoard();
+    });
+
+    renderBoard();
+  </script>
+</body>
+</html>

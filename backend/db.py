@@ -90,7 +90,7 @@ def lookups(db):
             "categories": [r.nombre for r in db.scalars(select(Rubro).where(Rubro.activo.is_(True)).order_by(Rubro.nombre))]}
 
 
-def text_ranking(query: str) -> dict[str, float]:
+def text_ranking(query: str, prefix: str = "") -> dict[str, float]:
     """FTS5 aporta ranking; los filtros de aprobación se vuelven a aplicar aquí."""
     import re
     from sqlalchemy import text
@@ -106,4 +106,4 @@ def text_ranking(query: str) -> dict[str, float]:
             JOIN rubro r ON r.id=c.id_rubro
             WHERE comercio_fts MATCH :query AND c.estado_moderacion='Aprobado' AND r.activo=1
             ORDER BY rank LIMIT 30"""), {"query": expression})
-        return {row[0]: row[1] for row in rows}
+        return {f"{prefix}{row[0]}": row[1] for row in rows}

@@ -109,14 +109,34 @@ test("cada categoría muestra un icono distinto y los comercios con logotipo lo 
   });
   const placeHtmls = placeCalls.map(call => (call[1]?.icon as L.DivIcon).options.html as string);
   expect(placeHtmls).toHaveLength(3);
-  expect(placeHtmls[0]).toContain("<svg");
-  expect(placeHtmls[0]).toContain('width="30"');
-  expect(placeHtmls[0]).toContain('height="30"');
-  expect(placeHtmls[1]).toContain("<svg");
+  expect(placeHtmls[0]).toContain('class="place-marker-icon"');
+  expect(placeHtmls[0]).toContain('/icons/color/food.png');
+  expect(placeHtmls[0]).toContain('width="28"');
+  expect(placeHtmls[0]).toContain('height="28"');
+  expect(placeHtmls[1]).toContain('/icons/color/viewpoint.png');
   expect(placeHtmls[0]).not.toBe(placeHtmls[1]);
   expect(placeHtmls[2]).toContain("has-logo");
   expect(placeHtmls[2]).toContain('<img class="place-marker-logo" src="/media/logos/demo.webp"');
   expect((placeCalls[0][1]?.icon as L.DivIcon).options.iconSize).toEqual([56, 64]);
   expect((placeCalls[0][1]?.icon as L.DivIcon).options.iconAnchor).toEqual([28, 56]);
   expect(placeCalls[0][1]?.riseOnHover).toBe(true);
+});
+
+test("spotlight destaca el marcador con tooltip permanente y previewRoute encuadra el desvío", async () => {
+  const place = { key: "business:burger", id: "burger", kind: "business" as const, name: "Hamburguesería Angostura", category: "Gastronomía", visual: "food", commune: "Santa Bárbara", sector: "Huequecura", summary: "", description: "", latitude: -37.71, longitude: -71.81, located: true, demo: false, hours: "", area: "", photos: [] };
+  const preview = {
+    geometry: { type: "LineString" as const, coordinates: [[-71.81, -37.72], [-71.81, -37.71]] as [number, number][] },
+    distance_m: 1500, duration_s: 840, extra_duration_s: 240,
+    destination_key: "business:camping", candidate_stop_key: place.key, stop_order: [place.key], profile: "walking" as const,
+  };
+  const markerSpy = vi.mocked(L.marker);
+  render(<TerritoryMap {...props} places={[place]} spotlight={{ key: place.key, label: place.name }} previewRoute={preview} />);
+  await waitFor(() => expect(mocks.map.setMaxZoom).toHaveBeenCalled());
+  const placeCalls = markerSpy.mock.calls.filter(call => {
+    const html = (call[1]?.icon as L.DivIcon | undefined)?.options?.html;
+    return typeof html === "string" && html.includes("place-marker");
+  });
+  expect((placeCalls[0][1]?.icon as L.DivIcon).options.html).toContain("spotlight");
+  expect(mocks.marker.bindTooltip).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ permanent: true, className: "spotlight-tooltip" }));
+  expect(mocks.map.fitBounds).toHaveBeenLastCalledWith(mocks.routeBounds, expect.objectContaining({ padding: [64, 64], maxZoom: 16 }));
 });

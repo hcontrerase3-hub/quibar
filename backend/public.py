@@ -15,8 +15,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .admin import media_dir
+from .analytics import record_telemetry
 from .db import ROOT, session
-from .models import Comercio, Fotografia, Metrica
+from .models import Comercio, Fotografia, PuntoInteres
 from .security import identity
 
 router = APIRouter()
@@ -107,20 +108,83 @@ def photograph(filename: str, request: Request):
         return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "no-store"})
 
 
+MetricEventType = Literal[
+    "INICIO_SESION",
+    "FILTRO",
+    "FILTRO_SECTOR",
+    "FILTRO_TIPO",
+    "BUSQUEDA_MAPA",
+    "CLICK_FICHA",
+    "CALCULO_RUTA",
+    "SUGERENCIA_MOSTRADA",
+    "PARADA_CONFIRMADA",
+    "PARADA_REMOVIDA",
+    "CHAT_QUIBAR",
+    "AUDIO_REPRODUCIDO",
+    "QR_MOSTRADO",
+    "QR_WHATSAPP",
+    "TIMEOUT_INACTIVIDAD",
+    "RESET_MANUAL",
+]
+
+
 class EventData(BaseModel):
-    event: Literal["FILTRO", "CLICK_FICHA", "QR_MOSTRADO"]
+    event: MetricEventType
     business_id: str | None = Field(default=None, max_length=80)
+    place_key: str | None = Field(default=None, max_length=100)
+    session_key: str | None = Field(default=None, max_length=80)
+    panel: Literal["places", "route", "chat", "map_hud"] = "places"
+    profile: Literal["walking", "driving"] | None = None
 
 
 @router.post("/api/quibar/metrics", status_code=202)
 def record_metric(data: EventData):
+    comercio_id: int | None = None
+    resolved_place_key = data.place_key
     with session() as db:
-        row = db.scalar(select(Comercio).where(Comercio.public_id == data.business_id,
-                        Comercio.estado_moderacion == "Aprobado")) if data.business_id else None
-        if data.business_id and not row:
-            raise HTTPException(404, "Ficha no disponible")
-        db.add(Metrica(id_comercio=row.id if row else None, tipo_evento=data.event))
-        db.commit()
+        if data.business_id:
+            row = db.scalar(
+                select(Comercio).where(
+                    Comercio.public_id == data.business_id,
+                    Comercio.estado_moderacion == "Aprobado",
+                )
+            )
+            if not row:
+                raise HTTPException(404, "Ficha no disponible")
+            comercio_id = row.id
+            resolved_place_key = resolved_place_key or f"business:{row.public_id}"
+        elif data.place_key:
+            if data.place_key.startswith("business:"):
+                pub_id = data.place_key.split(":", 1)[1]
+                row = db.scalar(
+                    select(Comercio).where(
+                        Comercio.public_id == pub_id,
+                        Comercio.estado_moderacion == "Aprobado",
+                    )
+                )
+                if not row:
+                    raise HTTPException(404, "Ficha no disponible")
+                comercio_id = row.id
+            elif data.place_key.startswith("interest:"):
+                int_id = data.place_key.split(":", 1)[1]
+                poi = db.scalar(
+                    select(PuntoInteres).where(
+                        PuntoInteres.id == int_id,
+                        PuntoInteres.status == "Aprobado",
+                    )
+                )
+                if not poi:
+                    raise HTTPException(404, "Ficha no disponible")
+            else:
+                raise HTTPException(404, "Ficha no disponible")
+    record_telemetry(
+        data.event,
+        id_comercio=comercio_id,
+        place_key=resolved_place_key,
+        session_key=data.session_key,
+        panel=data.panel,
+        perfil_ruta=data.profile,
+    )
     return {"ok": True}
 
 
