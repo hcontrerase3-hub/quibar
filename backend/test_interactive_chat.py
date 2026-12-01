@@ -136,7 +136,7 @@ class InteractiveChatAcceptance(unittest.TestCase):
 
     def test_two_turn_camping_and_burger_refinement_flow(self):
         with patch("backend.routes.road_route", side_effect=_fake_road_route), \
-             patch("backend.app.generate_interactive_with_model", new_callable=AsyncMock,
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
                    side_effect=httpx.ConnectError("Ollama apagado")):
             turn1 = self.client.post("/api/quibar/chat", json={
                 "scope": "circuit",
@@ -171,12 +171,12 @@ class InteractiveChatAcceptance(unittest.TestCase):
 
     def test_rag_validator_blocks_hallucinated_numbers_and_places(self):
         with patch("backend.routes.road_route", side_effect=_fake_road_route), \
-             patch("backend.app.generate_interactive_with_model", new_callable=AsyncMock,
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
                    return_value={
+                       "action": "recommend_destination",
                        "destination_id": "business:camping-huequecura",
-                       "stop_id": "business:restaurante-del-camino",
-                       "step_destination_text": "Tienes Camping Huequecura a solo 99 minutos y además Hotel Falso.",
-                       "step_stop_text": "Pasa por Restaurante del Camino (+4 min).",
+                       "stop_id": None,
+                       "reply": "Tienes Camping Huequecura a solo 99 minutos y además Hotel Falso.",
                    }):
             res = self.client.post("/api/quibar/chat", json={
                 "scope": "circuit",
@@ -191,7 +191,9 @@ class InteractiveChatAcceptance(unittest.TestCase):
             self.assertIn("Camping Huequecura", data["reply"])
 
     def test_unknown_refinement_never_invents_places(self):
-        with patch("backend.routes.road_route", side_effect=_fake_road_route):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   side_effect=httpx.ConnectError("Ollama apagado")):
             res = self.client.post("/api/quibar/chat", json={
                 "scope": "circuit",
                 "query": "prefiero un sushi",
@@ -207,7 +209,60 @@ class InteractiveChatAcceptance(unittest.TestCase):
             data = res.json()
             self.assertEqual(data["matches"], [])
             self.assertIsNone(data["route_preview"])
-            self.assertIn("No encontré esa opción", data["reply"])
+            self.assertIn("todavía no tengo registrado", data["reply"])
+
+    def test_natural_transcript_sector_fallback_algun_stopword_and_social_chat(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   side_effect=httpx.ConnectError("Ollama apagado")):
+            # 1. Charla social ("como estas") responde cálido como Quíbar
+            social = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "como estas"})
+            self.assertEqual(social.status_code, 200)
+            self.assertNotIn("No cuento con ese registro", social.json()["reply"])
+            self.assertIn("orejas atentas", social.json()["reply"])
+
+            # 2. "donde acampar" es recomendación (no solo dirección) y sugiere parada en ruta
+            where_camp = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "donde acampar"})
+            self.assertEqual(where_camp.status_code, 200)
+            wc_data = where_camp.json()
+            self.assertTrue(wc_data["matches"])
+            self.assertEqual(wc_data["steps"][0]["action"], "focus_place")
+
+            # 3. "algun lugar de comer de camino?" no falla por la palabra "algun"
+            on_way = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "algun lugar de comer de camino?",
+                "journey": wc_data["journey"],
+            })
+            self.assertEqual(on_way.status_code, 200)
+            self.assertTrue(on_way.json()["matches"])
+
+            # 4. Pedir camping en Ralco (donde no hay camping) relaja el sector con honestidad
+            ralco_camp = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "Quiero acampar por Ralco",
+            })
+            self.assertEqual(ralco_camp.status_code, 200)
+            rc_data = ralco_camp.json()
+            self.assertTrue(rc_data["matches"])
+            self.assertIn("Ralco", rc_data["reply"])
+            self.assertIn("Camping", rc_data["reply"])
+
+    def test_llm_conversational_rag_handles_open_chat_and_grounding(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   return_value={
+                       "action": "chat",
+                       "destination_id": None,
+                       "stop_id": None,
+                       "reply": "¡Hola! Aquí Quíbar con la cola feliz y listo para explorar contigo. ¿Buscamos dónde comer o acampar?",
+                   }):
+            res = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "como estas zorrito?"})
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["mode"], "ia_local")
+            self.assertIn("Quíbar", data["reply"])
+            self.assertEqual(data["matches"], [])
 
 
 if __name__ == "__main__":

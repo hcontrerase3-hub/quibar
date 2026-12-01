@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-export const sectors = ['Santa Bárbara', 'Huequecura', 'Ralco'];
+export const sectors = ['Santa Bárbara', 'Huequecura', 'Ralco', 'Quilaco'];
 const categories = ['Mirador', 'Naturaleza', 'Patrimonio', 'Plaza', 'Actividad', 'Cultura'];
 type Interest = { demo: boolean; id?: string; name: string; category: string; commune: string; sector: string; description: string; latitude: number | null; longitude: number | null; access: string; hours: string; source: string; access_verified: boolean; status: string };
 type Station = { name: string; latitude: number | null; longitude: number | null; source: string; verified: boolean };

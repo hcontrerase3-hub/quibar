@@ -28,6 +28,7 @@ const route = { geometry: { type: "LineString", coordinates: [[-72.02,-37.67],[-
 test("el mapa es la pantalla inicial y la API caída no publica copias estáticas", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response({ detail: "No disponible" }, 503)));
   render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   await screen.findByText(/El catálogo local no está disponible/);
   expect(screen.queryByRole("button", { name: /Explorar comercios/ })).toBeNull();
   expect(screen.queryAllByRole("button", { name: /Ver ficha de/ })).toHaveLength(0);
@@ -36,6 +37,7 @@ test("el mapa es la pantalla inicial y la API caída no publica copias estática
 test("solo se abren fichas aprobadas del circuito y las no ubicadas no ofrecen ruta", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response({ ...catalog, places:[{...place, located:false,latitude:null,longitude:null},{...place,key:"hidden",name:"Ficha suspendida",status:"Suspendido"}] })));
   render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   await userEvent.click(await screen.findByRole("button", {name:"Ver ficha de Ficha aprobada"}));
   expect(screen.queryByText("Ficha suspendida")).toBeNull();
   expect(screen.getByText("Esta ficha aún no tiene coordenadas verificadas.")).toBeTruthy();
@@ -53,7 +55,7 @@ test("las paradas se sugieren automáticamente y solo se añaden al confirmar", 
     if(url.endsWith("/routes"))return response({...route,stops:body.stops.length?[other]:[]});
     return response({ok:true});
   }));
-  render(<Home />);await userEvent.click(await screen.findByRole("button",{name:"Ver ficha de Ficha aprobada"}));
+  render(<Home />);fireEvent.click(screen.getByRole("button",{name:"Lugares"}));await userEvent.click(await screen.findByRole("button",{name:"Ver ficha de Ficha aprobada"}));
   await userEvent.click(screen.getByRole("button",{name:/Cómo llegar/}));
   const add=await screen.findByRole("button",{name:/Añadir parada/});
   expect(calls.filter(c=>c.url.endsWith("/routes"))).toHaveLength(1);
@@ -81,6 +83,7 @@ test.each(["business", "interest"] as const)("un lugar ficticio de tipo %s permi
     return response({ ok: true });
   }));
   render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   fireEvent.click(await screen.findByRole("button", { name: "Ver ficha de Ficha aprobada" }));
   expect(screen.getByText(kind === "business" ? "Ubicación de demostración · negocio ficticio" : "Ubicación de demostración · lugar ficticio")).toBeTruthy();
   expect(screen.queryByText(/sin ubicación verificada/)).toBeNull();
@@ -102,6 +105,7 @@ test("un recorrido a un destino real identifica las paradas ficticias selecciona
     return response({ ok: true });
   }));
   render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   fireEvent.click(await screen.findByRole("button", { name: "Ver ficha de Ficha aprobada" }));
   fireEvent.click(screen.getByRole("button", { name: "Cómo llegar" }));
   const add = await screen.findByRole("button", { name: /Añadir parada/ });
@@ -260,6 +264,7 @@ test("centrar mapa recupera el encuadre inicial sin borrar filtros ni búsqueda"
 test("las pestañas del panel vinculan tabpanel y permiten navegar con flechas", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response(catalog)));
   render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   const placesTab = await screen.findByRole("tab", { name: "Lugares" });
   const routeTab = screen.getByRole("tab", { name: "Ruta" });
   const panel = screen.getByRole("tabpanel");

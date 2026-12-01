@@ -23,11 +23,25 @@ const QUIBAR_STATE_ASSETS: Record<QuibarVisualState, { motion: string; still: st
   happy: { motion: '/quibar/hello.webp', still: '/quibar/idle.png' },
 };
 
-const STARTER_CHIPS: QuickReply[] = [
-  { label: 'Acampar en Huequecura', kind: 'prompt', query: 'Quiero acampar por Huequecura' },
-  { label: 'Dónde comer', kind: 'prompt', query: 'Quiero comer algo rico' },
-  { label: 'Miradores cerca', kind: 'prompt', query: 'Busco miradores para pasear' },
-];
+function buildStarterChips(places: Place[]): QuickReply[] {
+  const chips: QuickReply[] = [];
+  if (places.some((p) => p.category === 'Alojamiento')) {
+    chips.push({ label: '¿Dónde acampar?', kind: 'prompt', query: '¿Dónde puedo acampar?' });
+  }
+  if (places.some((p) => p.category === 'Gastronomía')) {
+    chips.push({ label: '¿Dónde comer?', kind: 'prompt', query: 'Quiero comer algo rico' });
+  }
+  if (places.some((p) => p.category === 'Turismo' || p.kind === 'interest')) {
+    chips.push({ label: 'Paseos y miradores', kind: 'prompt', query: 'Busco un paseo o mirador' });
+  }
+  if (!chips.length) {
+    chips.push(
+      { label: '¿Dónde acampar?', kind: 'prompt', query: '¿Dónde puedo acampar?' },
+      { label: '¿Dónde comer?', kind: 'prompt', query: 'Quiero comer algo rico' },
+    );
+  }
+  return chips.slice(0, 3);
+}
 
 type Props = {
   open: boolean;
@@ -91,22 +105,22 @@ export default function QuibarAssistant({
 
   const asset = QUIBAR_STATE_ASSETS[visualState];
   const compactMessage = thinking
-    ? 'Estoy buscando en el circuito…'
+    ? 'Estoy olfateando el mejor camino…'
     : speaking
       ? 'Escucha mi guía del recorrido.'
       : routeReady
-        ? '¡Tu ruta está lista!'
+        ? '¡Listo, tu aventura ya tiene ruta!'
         : selected
-          ? '¿Quieres saber más o sumar una parada?'
-          : '¡Hola! Soy Quíbar. Pregúntame dónde ir.';
+          ? '¿Te cuento más o buscamos una parada?'
+          : '¡Hola! Soy Quíbar, tu zorro explorador. ¿Qué descubrimos hoy?';
 
   const statusSubtitle = thinking
-    ? 'Consultando catálogo y rutas…'
+    ? 'Explorando lugares y rutas…'
     : speaking
-      ? 'Narrando tu recorrido…'
+      ? 'Contándote tu recorrido…'
       : mood === 'pointing'
-        ? 'Mira lo que destaqué en el mapa'
-        : 'Guía interactivo del circuito';
+        ? '¡Mira lo que encontré en el mapa!'
+        : 'Tu zorro explorador del circuito';
 
   useEffect(() => {
     if (!open || !logRef.current) return;
@@ -116,7 +130,7 @@ export default function QuibarAssistant({
 
   if (hidden) return null;
 
-  const chips = quickReplies.length ? quickReplies : !entries.length ? STARTER_CHIPS : [];
+  const chips = quickReplies.length ? quickReplies : !entries.length ? buildStarterChips(places) : [];
 
   return (
     <div
@@ -188,7 +202,7 @@ export default function QuibarAssistant({
           <div className="quibar-dock-log" ref={logRef} role="log" aria-live="polite">
             {!entries.length && (
               <p className="quibar-welcome">
-                Dime qué quieres hacer (por ejemplo, <strong>acampar por Huequecura</strong>) y te muestro los lugares y caminos en el mapa.
+                ¡Hola! Soy <strong>Quíbar</strong>, tu zorro explorador. Cuéntame qué tienes ganas de hacer (como <strong>acampar</strong> o <strong>comer algo rico</strong>) y te muestro los lugares y caminos en el mapa.
               </p>
             )}
             {entries.map((entry) => {

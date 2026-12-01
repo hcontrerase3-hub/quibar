@@ -166,7 +166,7 @@
 .panel-close-btn:hover{background:var(--colbun-white);color:var(--colbun-blue-secondary)}
 
 /* 3 pestañas de navegación del panel */
-.panel-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 16px;background:var(--colbun-surface-alt);border-bottom:1px solid var(--border);flex-shrink:0}
+.panel-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 16px;background:var(--colbun-surface-alt);border-bottom:1px solid var(--border);flex-shrink:0}
 .panel-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:0;border-radius:999px;background:transparent;color:var(--colbun-ink-soft);font-size:12px;font-weight:700}
 .panel-tabs button:hover{background:var(--colbun-white);color:var(--colbun-blue-deep)}
 .panel-tabs button[aria-selected=true]{background:var(--colbun-white);color:var(--colbun-blue-secondary);box-shadow:var(--colbun-shadow-sm)}
@@ -257,23 +257,11 @@
 .route-suggestion button:hover{background:var(--colbun-btn-orange-hover)}
 .route-suggestion button small{margin-left:auto;font-variant-numeric:tabular-nums}
 
-/* Pestaña Asistente */
-.map-chat{display:flex;flex-direction:column;gap:12px}
-.map-chat h3{display:flex;gap:7px;align-items:center;font-size:16px;font-weight:800;margin:0;color:var(--colbun-ink)}
-.map-chat h3 svg{color:var(--colbun-blue-deep)}
-.chat-welcome{font-size:13px;line-height:1.55;color:var(--colbun-muted);margin:0}
-.map-chat-log{display:flex;flex-direction:column;gap:8px}
-.map-chat form{display:flex;gap:6px;background:var(--colbun-surface-alt);border:1px solid var(--input);border-radius:999px;padding:4px 4px 4px 16px}
-.map-chat form:focus-within{border-color:var(--colbun-blue);box-shadow:var(--colbun-focus-glow)}
-.map-chat input{border:0;background:none;flex:1;min-width:0;font-size:13px;color:var(--colbun-ink);outline:none}
-.map-chat input::placeholder{color:var(--colbun-placeholder)}
-.map-chat form button{width:42px;min-height:38px;display:grid;place-items:center;background:var(--colbun-grad-btn);border:0;border-radius:999px;color:var(--colbun-white);box-shadow:var(--colbun-btn-shadow)}
-.map-chat form button:hover:not(:disabled){background:var(--colbun-btn-hover)}
-.guide-footnote{font-size:11px;color:var(--colbun-muted);line-height:1.45;margin:0}
-.map-chat-message{font-size:13px;line-height:1.55;background:var(--colbun-blue-soft);color:var(--colbun-blue-ink);padding:11px 13px;border-radius:12px;animation:chat-bubble-in 260ms cubic-bezier(.22,1,.36,1)}
-.map-chat-message.user{background:var(--colbun-surface-user);color:var(--colbun-ink)}
-.map-chat-message p{margin:0}
-.map-chat-message button{background:none;display:flex;gap:6px;align-items:center;border:0;text-align:left;color:var(--colbun-blue-deep);font-weight:700;padding:4px 0;min-height:44px}
+/* Acceso rápido al asistente Quíbar al pie del panel */
+.panel-assistant-footer{padding:10px 16px 14px;border-top:1px solid var(--border);background:var(--colbun-surface-alt);flex-shrink:0}
+.panel-ask-quibar{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border:1px solid var(--colbun-blue-border);border-radius:999px;background:var(--colbun-blue-soft);color:var(--colbun-blue-deep);font-size:13px;font-weight:700;transition:transform 140ms cubic-bezier(.16,1,.3,1),background-color 140ms ease}
+.panel-ask-quibar:hover{background:var(--colbun-ice)}
+.panel-ask-quibar:active{transform:scale(.97)}
 
 /* Teclado táctil */
 .map-keyboard{position:fixed;bottom:14px;left:18px;width:min(770px,calc(100% - 36px));background:var(--colbun-white);border:1px solid var(--border);z-index:600;padding:16px 20px;border-radius:16px;box-shadow:var(--colbun-shadow-lg);color:var(--colbun-ink);animation:keyboard-slide-up 280ms cubic-bezier(.22,1,.36,1)}

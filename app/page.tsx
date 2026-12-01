@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Compass, Footprints, Car, List, LocateFixed, MapPin, Navigation, PanelRightClose, PanelRightOpen, Plus, RotateCcw, Search, Send, Sparkles, Square, Volume2, X, Delete } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Compass, Footprints, Car, List, LocateFixed, MapPin, Navigation, PanelRightClose, PanelRightOpen, Plus, RotateCcw, Search, Sparkles, Square, Volume2, X, Delete } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { AssistantMood, Catalog, ChatApiResponse, JourneyState, MapSpotlight, Place, QuickReply, Route, RoutePreview, RouteRequest, Suggestion } from './map-types';
 import { minutes, routeUrl, sectors } from './map-types';
 import { placeIconComponent } from './place-icons';
-import { ColbunCoffeeIcon, ColbunMapIcon } from './colbun-icons';
+import { ColbunMapIcon } from './colbun-icons';
 import { normalize } from './data';
 import { getSessionKey, rotateSessionKey, track } from '../lib/metrics';
 import WeatherCard from './weather-card';
@@ -15,12 +15,12 @@ const TerritoryMap = lazy(()=>import('./territory-map'));
 const initial:Catalog={places:[],sectors:[...sectors],bounds:[-72.2,-38.05,-71.35,-37.55],station:{name:'Tótem Quíbar',configured:false,latitude:null,longitude:null}};
 const prefersReducedMotion=()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 type Message={text:string;role:'assistant'|'user';keys:string[]};
-type PanelTab='places'|'route'|'chat';
+type PanelTab='places'|'route';
 
 export default function Home(){
   const [catalog,setCatalog]=useState<Catalog>(initial),[ready,setReady]=useState(false),[error,setError]=useState('');
   const [sector,setSector]=useState('Todos'),[kind,setKind]=useState('Todos'),[query,setQuery]=useState(''),[list,setList]=useState(true);
-  const [panelOpen,setPanelOpen]=useState(true),[panelTab,setPanelTab]=useState<PanelTab>('places');
+  const [panelOpen,setPanelOpen]=useState(false),[panelTab,setPanelTab]=useState<PanelTab>('places');
   const [selectedKey,setSelectedKey]=useState<string|null>(null),[profile,setProfile]=useState<'walking'|'driving'>('walking');
   const [route,setRoute]=useState<Route|null>(null),[request,setRequest]=useState<RouteRequest|null>(null),[suggestions,setSuggestions]=useState<Suggestion[]>([]);
   const [busy,setBusy]=useState(false),[suggesting,setSuggesting]=useState(false),[routeError,setRouteError]=useState(''),[narration,setNarration]=useState({text:'',id:'',mode:'basico'});
@@ -38,7 +38,7 @@ export default function Home(){
   const clearStepTimers=useCallback(()=>{for(const t of stepTimers.current)clearTimeout(t);stepTimers.current=[];},[]);
   const stopAudio=useCallback(()=>{voiceAbort.current?.abort();voiceAbort.current=null;audio.current?.pause();audio.current=null;if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);audioUrl.current='';setSpeaking(false);},[]);
   const clearRoute=useCallback(()=>{routeAbort.current?.abort();routeAbort.current=null;stopAudio();setRoute(null);setRequest(null);setSuggestions([]);setNarration({text:'',id:'',mode:'basico'});setRouteError('');setBusy(false);setSuggesting(false);setQr(false);setVoiceError('');},[stopAudio]);
-  const reset=useCallback((reason?:'TIMEOUT_INACTIVIDAD'|'RESET_MANUAL')=>{if(reason){track(reason,undefined,{panel:'map_hud'});rotateSessionKey();}clearStepTimers();clearRoute();chatAbort.current?.abort();chatAbort.current=null;setSelectedKey(null);setSector('Todos');setKind('Todos');setQuery('');setList(true);setPanelOpen(true);setPanelTab('places');setProfile('walking');setMessages([]);setChatInput('');setChatBusy(false);setKeyboard(null);setAssistantOpen(false);setAssistantEntries([]);setQuickReplies([]);setJourney(null);setSpotlight(null);setPreviewRoute(null);setAssistantMood('idle');setAssistantNarrationId('');setMapView('nearby');setResetKey(n=>n+1);},[clearRoute,clearStepTimers]);
+  const reset=useCallback((reason?:'TIMEOUT_INACTIVIDAD'|'RESET_MANUAL')=>{if(reason){track(reason,undefined,{panel:'map_hud'});rotateSessionKey();}clearStepTimers();clearRoute();chatAbort.current?.abort();chatAbort.current=null;setSelectedKey(null);setSector('Todos');setKind('Todos');setQuery('');setList(true);setPanelOpen(false);setPanelTab('places');setProfile('walking');setMessages([]);setChatInput('');setChatBusy(false);setKeyboard(null);setAssistantOpen(false);setAssistantEntries([]);setQuickReplies([]);setJourney(null);setSpotlight(null);setPreviewRoute(null);setAssistantMood('idle');setAssistantNarrationId('');setMapView('nearby');setResetKey(n=>n+1);},[clearRoute,clearStepTimers]);
 
   useEffect(()=>{alive.current=true;const controller=new AbortController();let inFlight=false;async function refresh(){if(inFlight||document.hidden)return;inFlight=true;try{const response=await fetch('/api/quibar/places',{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error();const data:Catalog=await response.json();if(!Array.isArray(data.places))throw Error();data.places=data.places.filter(p=>!('status'in p)||p.status==='Aprobado');if(!controller.signal.aborted){setCatalog(data);setError('');}}catch{if(!controller.signal.aborted){setCatalog(initial);setError('El catálogo local no está disponible. Estamos intentando reconectar.');}}finally{inFlight=false;if(!controller.signal.aborted)setReady(true);}}void refresh();const timer=setInterval(refresh,5000);return()=>{alive.current=false;clearStepTimers();controller.abort();clearInterval(timer);routeAbort.current?.abort();chatAbort.current?.abort();voiceAbort.current?.abort();audio.current?.pause();if(audioUrl.current)URL.revokeObjectURL(audioUrl.current);};},[clearStepTimers]);
 
@@ -171,7 +171,7 @@ export default function Home(){
                 <input inputMode="none" maxLength={150} aria-label="Buscar lugares" value={query} onChange={e=>setQuery(e.target.value)} onFocus={()=>setKeyboard('search')} placeholder="Busca un lugar o algo que hacer…"/>
                 {query&&<button aria-label="Borrar búsqueda" onClick={()=>setQuery('')}><X size={18}/></button>}
               </label>
-              <button className="list-toggle" aria-pressed={list} onClick={()=>{setList(v=>!v);setPanelOpen(true);setPanelTab('places');}}>
+              <button className="list-toggle" aria-pressed={panelOpen&&panelTab==='places'} onClick={()=>{if(!panelOpen||panelTab!=='places'){setList(true);setPanelOpen(true);setPanelTab('places');}else setPanelOpen(false);}}>
                 <List size={19}/><span>Lugares</span>
               </button>
               <button className="map-overview" onClick={()=>{setMapView('circuit');setResetKey(n=>n+1);}}>
@@ -230,21 +230,19 @@ export default function Home(){
         </div>
       </section>
 
-      <aside className={`explore-panel ${panelOpen?'is-open':'is-collapsed'}`} aria-label="Lugares y recomendaciones de Quíbar" aria-hidden={!panelOpen} inert={!panelOpen||undefined}>
+      <aside className={`explore-panel ${panelOpen?'is-open':'is-collapsed'}`} aria-label="Lugares y rutas del circuito" aria-hidden={!panelOpen} inert={!panelOpen||undefined}>
         <div className="guide-intro">
           <img className="guide-watermark" src="/brand/colbun-isotipo.svg" alt="" aria-hidden="true"/>
-          <img className="guide-mascot" src="/quibar-angostura-original.png" alt="Quíbar, mascota de Angostura del Biobío"/>
           <div className="guide-intro-copy">
-            <h2>{route?'Te acompaño en el camino':selected?'Tu próxima parada':'¿Qué descubrimos hoy?'}</h2>
-            <p>{route?'Conoce otros lugares antes de llegar.':'Toca un punto del mapa o elige un lugar de la lista.'}</p>
+            <h2>{route?'Tu recorrido activo':selected?selected.name:'Lugares del circuito'}</h2>
+            <p>{route?'Paradas, tiempos estimados y QR para el celular.':selected?'Ficha verificada y opciones para llegar.':'Explora la lista o toca un pin en el mapa.'}</p>
           </div>
           <button className="panel-close-btn" aria-label="Ocultar panel" onClick={()=>setPanelOpen(false)}><PanelRightClose size={20}/></button>
         </div>
 
-        <div className="panel-tabs" role="tablist" aria-label="Secciones del panel" onKeyDown={e=>{const order:PanelTab[]=['places','route','chat'];const idx=order.indexOf(panelTab);const next=e.key==='ArrowRight'?order[(idx+1)%order.length]:e.key==='ArrowLeft'?order[(idx+order.length-1)%order.length]:e.key==='Home'?order[0]:e.key==='End'?order[order.length-1]:null;if(next){e.preventDefault();setPanelTab(next);document.getElementById('tab-'+next)?.focus();}}}>
+        <div className="panel-tabs" role="tablist" aria-label="Secciones del panel" onKeyDown={e=>{const order:PanelTab[]=['places','route'];const idx=order.indexOf(panelTab);const next=e.key==='ArrowRight'?order[(idx+1)%order.length]:e.key==='ArrowLeft'?order[(idx+order.length-1)%order.length]:e.key==='Home'?order[0]:e.key==='End'?order[order.length-1]:null;if(next){e.preventDefault();setPanelTab(next);document.getElementById('tab-'+next)?.focus();}}}>
           <button id="tab-places" role="tab" aria-selected={panelTab==='places'} aria-controls="panel-tab-places" tabIndex={panelTab==='places'?0:-1} onClick={()=>setPanelTab('places')}><ColbunMapIcon size={17}/><span>Lugares</span></button>
           <button id="tab-route" role="tab" aria-selected={panelTab==='route'} aria-controls="panel-tab-route" tabIndex={panelTab==='route'?0:-1} onClick={()=>setPanelTab('route')}><Navigation size={16}/><span>Ruta{route?' activa':''}</span></button>
-          <button id="tab-chat" role="tab" aria-selected={panelTab==='chat'} aria-controls="panel-tab-chat" tabIndex={panelTab==='chat'?0:-1} onClick={()=>setPanelTab('chat')}><ColbunCoffeeIcon size={17}/><span>Asistente</span></button>
         </div>
 
         <div className="panel-scroll" role="tabpanel" id={`panel-tab-${panelTab}`} aria-labelledby={`tab-${panelTab}`}>
@@ -338,21 +336,11 @@ export default function Home(){
             <p>{busy?'Buscamos el mejor camino por el circuito.':'Selecciona un comercio o atractivo en Lugares y toca Cómo llegar para trazar el recorrido.'}</p>
             {!busy&&<button className="text-button" onClick={()=>setPanelTab('places')}><ArrowLeft size={16}/> Ir a Lugares</button>}
           </div>)}
-
-          {panelTab==='chat'&&<section className="map-chat" aria-label="Pregúntale a Quíbar">
-            <h3><Sparkles size={18}/> Pregúntale a Quíbar</h3>
-            <div className="map-chat-log" role="log" aria-live="polite">
-              {!messages.length&&<p className="chat-welcome">Consulta por comida típica, miradores, artesanía o cómo moverte entre Santa Bárbara, Huequecura y Ralco.</p>}
-              {messages.map((m,i)=><div key={i} className={'map-chat-message '+m.role}><p>{m.text}</p>{m.keys.map(key=>{const p=catalog.places.find(p=>p.key===key);return p?<button key={key} onClick={()=>selectPlace(p)}>{p.name}<ArrowRight size={17}/></button>:null;})}</div>)}
-              {chatBusy&&<p role="status">Quíbar está consultando los lugares del circuito…</p>}
-            </div>
-            <form onSubmit={e=>{e.preventDefault();void ask();}}>
-              <label className="sr-only" htmlFor="map-chat-input">Pregúntale a Quíbar</label>
-              <input id="map-chat-input" inputMode="none" maxLength={250} value={chatInput} onFocus={()=>setKeyboard('chat')} onChange={e=>setChatInput(e.target.value)} placeholder="¿Dónde puedo comer en Ralco?"/>
-              <button aria-label="Enviar pregunta" disabled={chatBusy||!chatInput.trim()||!ready||!!error}><Send size={19}/></button>
-            </form>
-            <p className="guide-footnote">Usamos lugares aprobados. Si la IA no responde, Quíbar sigue ayudándote con el catálogo.</p>
-          </section>}
+        </div>
+        <div className="panel-assistant-footer">
+          <button type="button" className="panel-ask-quibar" onClick={()=>{setPanelOpen(false);setAssistantOpen(true);setKeyboard(null);}}>
+            <Sparkles size={17}/><span>¿Prefieres preguntarle a Quíbar?</span><ArrowRight size={16}/>
+          </button>
         </div>
       </aside>
     </div>

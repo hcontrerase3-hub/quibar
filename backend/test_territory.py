@@ -76,9 +76,13 @@ class TerritoryAcceptance(unittest.TestCase):
         self.assertTrue(next(p for p in self.client.get('/api/quibar/places').json()['places'] if p['sector']=='Huequecura')['located'])
 
     def test_unverified_access_and_outside_area_cannot_be_approved(self):
-        for changes in [{'access_verified': False}, {'latitude': 20}, {'sector':'Quilaco'}]:
+        for changes in [{'access_verified': False}, {'latitude': 20}, {'sector':'Santiago'}]:
             response = self.client.post('/api/quibar/admin/interests', json={**self.place, **changes}, headers=self.headers)
             self.assertEqual(response.status_code, 422, response.text)
+
+    def test_quilaco_business_is_published_in_places(self):
+        places = self.client.get('/api/quibar/places').json()['places']
+        self.assertTrue(any(p['commune'] == 'Quilaco' for p in places))
 
     def test_interest_demo_flag_survives_admin_edits_and_is_public(self):
         response = self.client.post('/api/quibar/admin/interests', json={**self.place, 'demo': True}, headers=self.headers)

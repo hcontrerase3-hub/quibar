@@ -47,9 +47,34 @@ def main():
         command = actions.add_parser(action)
         command.add_argument('manifest', type=Path)
         command.add_argument('--admin-id', type=int, required=True)
+    angostura = sub.add_parser('import-angostura', help='Extraer e importar emprendedores reales desde angosturadelbiobio.cl')
+    ang_actions = angostura.add_subparsers(dest='ang_action', required=True)
+    ang_fetch = ang_actions.add_parser('fetch')
+    ang_fetch.add_argument('--output', type=Path, default=Path('data/angostura_entrepreneurs.json'))
+    ang_fetch.add_argument('--images-dir', type=Path, default=Path('data/angostura_media'))
+    ang_fetch.add_argument('--report', type=Path, default=Path('data/angostura_sin_coordenadas.md'))
+    ang_apply = ang_actions.add_parser('apply')
+    ang_apply.add_argument('manifest', type=Path)
+    ang_apply.add_argument('--images-dir', type=Path, default=None)
+    ang_apply.add_argument('--admin-id', type=int, required=True)
     args = parser.parse_args()
-    if args.command not in ("backup", "import-roads") and not (args.command == 'demo-points' and args.demo_action == 'prepare'):
+    if (
+        args.command not in ("backup", "import-roads")
+        and not (args.command == 'demo-points' and args.demo_action == 'prepare')
+        and not (args.command == 'import-angostura' and args.ang_action == 'fetch')
+    ):
         initialize()
+    if args.command == 'import-angostura':
+        from . import angostura_import
+        try:
+            if args.ang_action == 'fetch':
+                result = angostura_import.fetch_manifest(args.output, args.images_dir, args.report)
+            else:
+                result = angostura_import.apply_manifest(args.manifest, args.images_dir, args.admin_id)
+            print(json.dumps(result, ensure_ascii=False))
+        except (ValueError, KeyError, OSError) as error:
+            parser.error(str(error))
+        return
     if args.command == 'demo-points':
         from . import demo_points
         try:

@@ -14,6 +14,7 @@ SECTORS = [
     ("Huequecura", "huequecura"),
     ("Ralco", "ralco"),
     ("Santa Bárbara", "santa barbara"),
+    ("Quilaco", "quilaco"),
 ]
 STOP = {"quiero", "busco", "para", "algo", "donde", "puedo", "hay", "tienen", "tiene", "esta",
         "tomar", "tomarme", "beber", "beberme", "gustaria", "quisiera", "podria",
@@ -24,7 +25,13 @@ STOP = {"quiero", "busco", "para", "algo", "donde", "puedo", "hay", "tienen", "t
         "ideas", "rico", "rica", "alojarme", "hospedarme", "hecho", "mano", "cerca", "quieres",
         "negocio", "empresa", "cuales", "puedes", "opcion", "hacer", "encuentro", "informacion",
         "prefiero", "mejor", "otra", "otro", "camino", "parada", "parar", "pasar", "vez", "cambiar",
-        "ir", "irme", "voy", "por", "hacia", "sector", "zona"}
+        "ir", "irme", "voy", "por", "hacia", "sector", "zona",
+        "algun", "alguna", "algunos", "algunas", "buen", "buena", "bueno", "buenos", "buenas",
+        "lindo", "linda", "bonito", "bonita", "cercano", "cercana", "sitio", "sitios",
+        "parte", "partes", "lado", "lados", "favor", "porfa", "podrias", "sabes", "dime",
+        "muestrame", "mostrar", "recomiendas", "recomiendame", "sugieres", "sugerencia",
+        "interesante", "interesantes", "ruta", "recorrido", "desvio", "viaje", "como", "estan",
+        "tengo", "vamos", "pueda", "genial", "super", "hola", "quibar"}
 TOKEN_ALIASES = {
     "acampar": ("acamp", "camp", "carpa"),
     "acampo": ("acamp", "camp", "carpa"),
@@ -157,11 +164,101 @@ def intent_of(query: str) -> str:
     q = normalize(query)
     if re.search(r"horario|a que hora|cuando abre|cuando cierra|atiende", q):
         return "hours"
-    if re.search(r"donde|direccion|ubicacion|queda", q):
+    if re.search(r"direccion|ubicacion|queda|donde esta|como llegar", q):
         return "location"
     if re.search(r"ofrece|servicio|producto|que tiene", q):
         return "offerings"
     return "recommend"
+
+
+SOCIAL_GREETING = re.compile(
+    r"^(hola|holi|hey|buenas|buenos dias|buenas tardes|buenas noches|como estas|como te va|como andas|que tal|todo bien)(\s+(quibar|amigo|zorro|zorrito))?(\s+(como estas|que tal|todo bien))?$"
+)
+SOCIAL_HELP = re.compile(
+    r"\b(quien eres|que eres|que haces|que puedes hacer|como funcionas|ayuda|ayudame|que me recomiendas hacer)\b"
+)
+SOCIAL_THANKS = re.compile(
+    r"^(gracias|muchas gracias|mil gracias|te pasaste|genial|perfecto|excelente|super|buenisimo|chao|chau|adios|hasta luego|nos vemos)(\s+(quibar|amigo))?$"
+)
+
+
+def social_intent_of(query: str) -> str | None:
+    """Detecta saludos, charla amistosa, ayuda o despedidas sin petición comercial."""
+    q = normalize(query).strip(" ¿?¡!.,")
+    if not q:
+        return None
+    if SOCIAL_GREETING.fullmatch(q):
+        return "greeting"
+    if SOCIAL_THANKS.fullmatch(q):
+        return "thanks"
+    if SOCIAL_HELP.search(q) and not category_of(q) and not sector_of(q):
+        return "help"
+    return None
+
+
+def retrieve_with_fallback(
+    query: str,
+    rows: list[dict],
+    context_ids: list[str] | None = None,
+    text_scores: dict[str, float] | None = None,
+    *,
+    limit: int = 3,
+    exclude_ids: set[str] | None = None,
+) -> tuple[list[dict], bool]:
+    """Busca en el sector pedido; si no hay coincidencia allí, relaja el sector transparentemente."""
+    direct = retrieve(query, rows, context_ids, text_scores, limit=limit, exclude_ids=exclude_ids)
+    if direct:
+        return direct, False
+    sector = sector_of(query)
+    if not sector or NAMED.search(normalize(query)):
+        return [], False
+    # Reintenta sin el filtro duro de sector, manteniendo intactos categoría y tokens pedidos.
+    relaxed_query = re.sub(re.escape(normalize(sector)), "", normalize(query)).strip()
+    if not relaxed_query:
+        return [], False
+    relaxed = retrieve(relaxed_query, rows, context_ids, text_scores, limit=limit, exclude_ids=exclude_ids)
+    return relaxed, bool(relaxed)
+
+
+def build_rag_context(
+    query: str,
+    rows: list[dict],
+    text_scores: dict[str, float] | None = None,
+    *,
+    active_dest_key: str | None = None,
+    limit: int = 15,
+) -> list[dict]:
+    """Arma un paquete compacto de lugares aprobados para que Ollama converse con grounding real."""
+    approved_rows = [r for r in rows if r["status"] == "Aprobado"]
+    if len(approved_rows) <= limit:
+        return approved_rows
+    picked: list[dict] = []
+    seen: set[str] = set()
+
+    def add(row: dict):
+        if row["id"] not in seen and len(picked) < limit:
+            seen.add(row["id"])
+            picked.append(row)
+
+    by_id = {r["id"]: r for r in approved_rows}
+    if active_dest_key and active_dest_key in by_id:
+        add(by_id[active_dest_key])
+    matched, _ = retrieve_with_fallback(query, approved_rows, [], text_scores, limit=6)
+    for row in matched:
+        add(row)
+    if text_scores:
+        for key, _ in sorted(text_scores.items(), key=lambda pair: pair[1]):
+            if key in by_id:
+                add(by_id[key])
+    cat = category_of(query)
+    if cat:
+        for row in approved_rows:
+            if row["category"] == cat or (cat == "Turismo" and row.get("kind") == "interest"):
+                add(row)
+    # Completa con diversidad de rubros del circuito
+    for row in approved_rows:
+        add(row)
+    return picked
 
 
 def compose(rows: list[dict], intent: str, *, unknown: bool = False) -> str:

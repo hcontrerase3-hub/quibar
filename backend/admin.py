@@ -102,7 +102,7 @@ class BusinessData(BaseModel):
     tax_id: str = Field(default="", max_length=12)
     featured: bool = False
     demo: bool = True
-    sector: Literal["", "Santa Bárbara", "Huequecura", "Ralco"] = ""
+    sector: Literal["", "Santa Bárbara", "Huequecura", "Ralco", "Quilaco"] = ""
     location_source: str = Field(default="", max_length=1000)
     location_verified: bool = False
 

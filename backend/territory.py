@@ -11,10 +11,10 @@ from .db import approved, session
 from .models import Comuna, PuntoInteres, Totem
 from .security import administrator, identity
 
-SECTORS = ['Santa Bárbara', 'Huequecura', 'Ralco']
+SECTORS = ['Santa Bárbara', 'Huequecura', 'Ralco', 'Quilaco']
 # View/validation envelope, never a fabricated location for a business or kiosk.
 BOUNDS = [-72.2, -38.05, -71.35, -37.55]
-Sector = Literal['Santa Bárbara', 'Huequecura', 'Ralco']
+Sector = Literal['Santa Bárbara', 'Huequecura', 'Ralco', 'Quilaco']
 Category = Literal['Mirador', 'Naturaleza', 'Patrimonio', 'Plaza', 'Actividad', 'Cultura']
 router = APIRouter()
 
@@ -31,7 +31,7 @@ def interest_dict(row):
 def public_places():
     places = []
     for row in approved():
-        if row['commune'] == 'Quilaco' or (row.get('sector') not in SECTORS and row['commune'] != 'Santa Bárbara'):
+        if row.get('sector') not in SECTORS and row['commune'] not in ('Santa Bárbara', 'Quilaco', 'Alto Biobío'):
             continue
         located = bool(row.get('location_verified') and row.get('location_source') and
                        row['latitude'] is not None and row['longitude'] is not None and
