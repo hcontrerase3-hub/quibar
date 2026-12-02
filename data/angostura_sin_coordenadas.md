@@ -24,8 +24,6 @@ Estos emprendedores sí aparecen en el mapa con el enlace de Google Maps publica
 
 | ID Quíbar | Nombre | Rubro | Coordenadas actuales | Dirección registrada |
 |---|---|---|---|---|
-| `angostura-5792-camping-fuente-de-agua` | Camping Fuente de Agua | Alojamientos | `-37.7426992, -71.79239` | Puente Colgante Huequecura, sector Fuente de Agua, Lo Nieve |
-| `angostura-12049-camping-trompelhueno` | Camping Trompelhueno | Alojamientos | `-37.7426992, -71.79239` | Lote B Fundo Trompelhueno, Hijuela 3 |
 | `angostura-13689-cabanas-rapa` | Cabañas Rapa | Alojamientos | `-37.7049551, -71.8453502` | Ruta Q61 km 51.5 , Santa Barbara |
 | `angostura-15227-residencial-el-rancho` | Residencial El Rancho | Alojamientos | `-37.7049551, -71.8453502` | Manuel Rodríguez 335, Santa Bárbara |
 | `angostura-9843-cabana-del-cordero` | Cabaña del Cordero | Alojamientos | `-37.6840794, -72.0047347` | Sector Ancud, comuna de Quilaco |

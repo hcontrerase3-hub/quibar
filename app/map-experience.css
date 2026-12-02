@@ -211,7 +211,13 @@
 .text-button{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:var(--colbun-blue-deep);font-size:13px;padding:0;font-weight:700}
 .text-button:hover{color:var(--colbun-blue-secondary)}
 .demo-label{display:inline-block;font-size:11px;font-weight:700;background:var(--colbun-yellow-soft);color:var(--colbun-yellow-ink);padding:5px 10px;border-radius:999px}
-.place-hours{padding:12px 0;border-top:1px solid var(--colbun-disabled-bg)}
+.place-hours,.place-contact{padding:10px 0;border-top:1px solid var(--colbun-disabled-bg);margin:0}
+.place-whatsapp-qr{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;margin:10px 0 4px;border-radius:12px;background:var(--colbun-blue-soft);border:1px solid var(--colbun-blue-border)}
+.place-whatsapp-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.place-whatsapp-info strong{font-size:13px;color:var(--colbun-ink)}
+.place-whatsapp-info span{font-size:15px;font-weight:800;color:var(--colbun-blue-deep);letter-spacing:.01em}
+.place-whatsapp-info small{font-size:12px;line-height:1.45;color:var(--colbun-ink-soft)}
+.place-whatsapp-qr svg{flex-shrink:0;border-radius:8px;background:var(--colbun-white);padding:4px}
 
 .travel-modes{display:flex;gap:8px;margin:16px 0 12px}
 .travel-modes button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1;background:var(--colbun-white);border:1px solid var(--input);border-radius:999px;color:var(--colbun-ink);font-size:13px;font-weight:600}

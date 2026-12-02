@@ -379,3 +379,27 @@ test("hacer clic en otro lugar conserva la ruta activa y permite añadirlo como 
   await waitFor(() => expect(routeCalls).toHaveLength(2));
   expect((routeCalls[1] as { destination: string; stops: string[] }).stops).toEqual([other.key]);
 });
+
+test("la ficha muestra dirección, contacto y código QR de WhatsApp cuando existe teléfono", async () => {
+  const withWhatsapp = {
+    ...place,
+    id: "wa-1",
+    key: "business:wa-1",
+    name: "Cabañas Rapa",
+    area: "Ruta Q61 km 51.5, Santa Bárbara",
+    whatsapp: "+56971772060",
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => {
+    const url = String(input);
+    if (url.endsWith("/places")) return response({ ...catalog, places: [withWhatsapp] });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  await screen.findByLabelText("Mapa del circuito");
+  await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
+  await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Cabañas Rapa/ }));
+  expect(screen.getByText("+56971772060")).toBeTruthy();
+  expect(screen.getByText("Ruta Q61 km 51.5, Santa Bárbara")).toBeTruthy();
+  expect(screen.getByTitle("Abrir WhatsApp de Cabañas Rapa")).toBeTruthy();
+});

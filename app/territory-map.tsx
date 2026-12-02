@@ -6,8 +6,9 @@ import { placeMarkerIconHtml } from './place-icons';
 
 const escapeAttr = (value: string) => value.replace(/[&"'<>]/g, ch => ({ '&': '&amp;', '"': '&quot;', "'": '&#39;', '<': '&lt;', '>': '&gt;' }[ch] ?? ch));
 const reducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-type Props = { catalog: Catalog; places: Place[]; selected: string | null; route: Route | null; suggested: string[]; spotlight?: MapSpotlight | null; previewRoute?: RoutePreview | null; resetKey: number; view: 'nearby' | 'circuit'; onSelect: (place: Place) => void };
-export default function TerritoryMap({catalog, places, selected, route, suggested, spotlight = null, previewRoute = null, resetKey, view, onSelect}: Props) {
+const EMPTY_KEYS: string[] = [];
+type Props = { catalog: Catalog; places: Place[]; selected: string | null; route: Route | null; suggested: string[]; spotlight?: MapSpotlight | null; highlighted?: string[]; previewRoute?: RoutePreview | null; resetKey: number; view: 'nearby' | 'circuit'; onSelect: (place: Place) => void };
+export default function TerritoryMap({catalog, places, selected, route, suggested, spotlight = null, highlighted = EMPTY_KEYS, previewRoute = null, resetKey, view, onSelect}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
@@ -46,7 +47,7 @@ export default function TerritoryMap({catalog, places, selected, route, suggeste
   useEffect(() => {
     const current=map.current, markers=layer.current;if(!current||!markers)return;
     markers.clearLayers();
-    const pinned = new Set([selected, spotlight?.key, previewRoute?.candidate_stop_key, previewRoute?.destination_key, ...suggested,...(route?.stops.map(p=>p.key)??[]), route?.destination.key]);
+    const pinned = new Set([selected, spotlight?.key, ...highlighted, previewRoute?.candidate_stop_key, previewRoute?.destination_key, ...suggested,...(route?.stops.map(p=>p.key)??[]), route?.destination.key]);
     const groups: {point:L.Point; items:Place[]}[]=[];
     for(const place of places.filter(p=>p.located&&p.latitude!=null&&p.longitude!=null)){
       const point=current.project([place.latitude!,place.longitude!]);
@@ -58,21 +59,22 @@ export default function TerritoryMap({catalog, places, selected, route, suggeste
       const stop=route?.stops.findIndex(p=>p.key===first.key)??-1;
       const destination=route?.destination.key===first.key;
       const isSpotlight=count===1&&spotlight?.key===first.key;
+      const isHighlighted=count===1&&highlighted.includes(first.key);
       const isPreviewStop=count===1&&previewRoute?.candidate_stop_key===first.key;
       const hasLogo=count===1&&!destination&&stop<0&&Boolean(first.logo_url);
       const isCircle=count>1||destination||stop>=0;
       const content=count>1?String(count):destination?'D':stop>=0?String(stop+1):hasLogo?`<img class="place-marker-logo" src="${escapeAttr(first.logo_url!)}" alt="" />`:placeMarkerIconHtml(first);
-      const icon=L.divIcon({className:'place-marker-wrap',html:`<span class="place-marker ${count>1?'cluster':first.kind} ${first.key===selected?'selected':''} ${suggested.includes(first.key)||isPreviewStop?'suggested':''} ${isSpotlight?'spotlight':''} ${destination||stop>=0?'on-route':''} ${hasLogo?'has-logo':''}">${content}</span>`,iconSize:[56,64],iconAnchor:isCircle?[28,32]:[28,56]});
+      const icon=L.divIcon({className:'place-marker-wrap',html:`<span class="place-marker ${count>1?'cluster':first.kind} ${first.key===selected?'selected':''} ${suggested.includes(first.key)||isPreviewStop||isHighlighted?'suggested':''} ${isSpotlight?'spotlight':''} ${destination||stop>=0?'on-route':''} ${hasLogo?'has-logo':''}">${content}</span>`,iconSize:[56,64],iconAnchor:isCircle?[28,32]:[28,56]});
       const markerText=count>1?`${count} lugares${group.items.some(p=>p.demo)?' · incluye ubicaciones de demostración':''}`:`${first.name}${first.demo?first.kind==='business'?' · Ubicación de demostración · negocio ficticio':' · Ubicación de demostración · lugar ficticio':''}`;
-      const marker=L.marker([first.latitude!,first.longitude!],{icon,title:markerText+(count>1?'. Toca para acercar':''),keyboard:true,riseOnHover:true,riseOffset:500,zIndexOffset:isSpotlight?800:0}).addTo(markers);
-      const tooltip=document.createElement('span');tooltip.textContent=isSpotlight&&spotlight?.label?spotlight.label:markerText;marker.bindTooltip(tooltip,{direction:'top',offset:isCircle?[0,-34]:[0,-48],permanent:isSpotlight,className:isSpotlight?'spotlight-tooltip':undefined});
+      const marker=L.marker([first.latitude!,first.longitude!],{icon,title:markerText+(count>1?'. Toca para acercar':''),keyboard:true,riseOnHover:true,riseOffset:500,zIndexOffset:isSpotlight?800:isHighlighted?650:0}).addTo(markers);
+      const tooltip=document.createElement('span');tooltip.textContent=isSpotlight&&spotlight?.label?spotlight.label:isHighlighted?first.name:markerText;marker.bindTooltip(tooltip,{direction:'top',offset:isCircle?[0,-34]:[0,-48],permanent:isSpotlight||isHighlighted,className:isSpotlight||isHighlighted?'spotlight-tooltip':undefined});
       marker.on('click',()=>{if(count>1){current.fitBounds(L.latLngBounds(group.items.map(p=>[p.latitude!,p.longitude!])),{padding:[60,60],maxZoom:Math.min(current.getZoom()+3,current.getMaxZoom())});}else select.current(first);});
     }
     if(catalog.station.configured){const icon=L.divIcon({className:'station-marker',html:'<span></span>',iconSize:[24,24]});L.marker([catalog.station.latitude!,catalog.station.longitude!],{icon,title:'Usted está aquí: '+catalog.station.name}).addTo(markers).bindTooltip('Usted está aquí',{permanent:true,direction:'top',offset:[0,-14]});}
-  },[places,selected,suggested,spotlight,previewRoute,route,catalog.station,revision]);
+  },[places,selected,suggested,spotlight,highlighted,previewRoute,route,catalog.station,revision]);
   useEffect(()=>{const current=map.current;if(!current)return;routeLayer.current?.remove();routeLayer.current=null;if(route){routeLayer.current=L.geoJSON(route.geometry,{style:{color:'#0076A8',weight:6,opacity:.92,className:'route-path-animated'}}).addTo(current);routeLayer.current.eachLayer?.(sub=>{const el=(sub as L.Path).getElement?.();if(el instanceof SVGPathElement&&typeof el.getTotalLength==='function')el.style.setProperty('--route-length',String(Math.ceil(el.getTotalLength())));});current.fitBounds(routeLayer.current.getBounds(),{padding:[55,55],maxZoom:16,animate:!reducedMotion(),duration:.65});}},[route]);
   useEffect(()=>{const current=map.current;if(!current)return;previewLayer.current?.remove();previewLayer.current=null;if(previewRoute){previewLayer.current=L.geoJSON(previewRoute.geometry,{style:{color:'#FF8031',weight:6,opacity:.95,dashArray:'10 10',className:'route-preview-animated'}}).addTo(current);previewLayer.current.eachLayer?.(sub=>{const el=(sub as L.Path).getElement?.();if(el instanceof SVGPathElement&&typeof el.getTotalLength==='function')el.style.setProperty('--route-length',String(Math.ceil(el.getTotalLength())));});current.fitBounds(previewLayer.current.getBounds(),{padding:[64,64],maxZoom:16,animate:!reducedMotion(),duration:.65});}},[previewRoute]);
   useEffect(()=>{const current=map.current;if(!current)return;const p=places.find(p=>p.key===selected);if(p?.located)current.panTo([p.latitude!,p.longitude!],{animate:!reducedMotion(),duration:.65});},[selected]);
-  useEffect(()=>{const current=map.current;if(!current||!spotlight?.key||previewRoute)return;const p=places.find(p=>p.key===spotlight.key);if(p?.located)current.panTo([p.latitude!,p.longitude!],{animate:!reducedMotion(),duration:.65});},[spotlight?.key,previewRoute]);
+  useEffect(()=>{const current=map.current;if(!current||previewRoute)return;const targets=highlighted.map(k=>places.find(p=>p.key===k)).filter((p):p is Place=>Boolean(p?.located&&p.latitude!=null&&p.longitude!=null));if(targets.length>1){const pts:[number,number][]=targets.map(p=>[p.latitude!,p.longitude!]);if(catalog.station.configured&&catalog.station.latitude!=null&&catalog.station.longitude!=null)pts.push([catalog.station.latitude,catalog.station.longitude]);current.fitBounds(L.latLngBounds(pts),{padding:[64,64],maxZoom:14,animate:!reducedMotion(),duration:.65});return;}if(!spotlight?.key)return;const p=places.find(p=>p.key===spotlight.key);if(p?.located)current.panTo([p.latitude!,p.longitude!],{animate:!reducedMotion(),duration:.65});},[spotlight?.key,highlighted,previewRoute]);
   return <div className="territory-map-shell"><svg width="0" height="0" aria-hidden="true" style={{position:'absolute',pointerEvents:'none'}}><defs><filter id="quibar-green-base" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="1 -0.75 0.75 0 0 0 1.22 -0.22 0 0 0 0.15 0.85 0 0 0 0 0 1 0"/><feComponentTransfer><feFuncR type="table" tableValues="0 0.1 0.2 0.3 0.4 0.5 0.58 0.67 0.82 0.96 1"/></feComponentTransfer></filter></defs></svg><div className="territory-map" ref={container} role="region" aria-label="Mapa de comercios y atractivos de Santa Bárbara, Huequecura y Ralco"/>{message&&<div className={`map-message ${available||places.some(p=>p.located)?'notice':''}`} role="status"><strong>{available?'Cobertura del mapa':'Mapa local pendiente'}</strong><p>{message}</p></div>}<div className="map-key" aria-label="Leyenda"><span><i className="key-business"/>Comercios</span><span><i className="key-interest"/>Atractivos</span>{catalog.station.configured&&<span><i className="key-station"/>Usted está aquí</span>}</div></div>;
 }

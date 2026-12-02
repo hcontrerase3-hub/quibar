@@ -249,10 +249,10 @@ def recommend(data):
         if dest_category == 'Alojamiento' and place.get('category') == 'Alojamiento':
             continue
         distance, position = along(place, base['geometry']['coordinates'])
-        if distance <= (300 if data.profile == 'walking' else 1000):
+        if distance <= (600 if data.profile == 'walking' else 2500):
             candidates.append((distance, position, key, place))
     candidates.sort(key=lambda p: (p[0], p[2]))
-    limit = float(os.environ.get('QUIBAR_WALK_DETOUR_MIN' if data.profile == 'walking' else 'QUIBAR_DRIVE_DETOUR_MIN', '5' if data.profile == 'walking' else '10')) * 60
+    limit = float(os.environ.get('QUIBAR_WALK_DETOUR_MIN' if data.profile == 'walking' else 'QUIBAR_DRIVE_DETOUR_MIN', '5' if data.profile == 'walking' else '15')) * 60
 
     def evaluate(candidate):
         _, position, key, place = candidate
@@ -389,9 +389,17 @@ def plan_chat_journey(
                 'destination': destination,
                 'suggestions': options[:3],
             }
-        data = RouteRequest(destination=destination_key, profile=profile, stops=active_stops)
+        effective_profile = profile
+        data = RouteRequest(destination=destination_key, profile=effective_profile, stops=active_stops)
         base, destination, options = recommend(data)
         options = [opt for opt in options if opt['place']['key'] not in excluded]
+        if not options and effective_profile == 'walking':
+            effective_profile = 'driving'
+            data = RouteRequest(destination=destination_key, profile=effective_profile, stops=active_stops)
+            base, destination, options = recommend(data)
+            options = [opt for opt in options if opt['place']['key'] not in excluded]
+        # En la conversación, Quíbar prioriza la parada con menor desvío real.
+        options.sort(key=lambda opt: (opt['extra_duration_s'], opt['position']))
         # Si hay una sugerencia destacada, prepara también su vista previa si es posible.
         enriched = []
         for idx, opt in enumerate(options[:3]):
@@ -402,7 +410,7 @@ def plan_chat_journey(
                     places = {p['key']: p for p in public_places() if p['located']}
                     preview_route = road_route(
                         [origin, *[places[k] for k in opt['stop_order']], destination],
-                        profile,
+                        effective_profile,
                     )
                     item['preview'] = {
                         'geometry': preview_route['geometry'],
@@ -412,7 +420,7 @@ def plan_chat_journey(
                         'destination_key': destination_key,
                         'candidate_stop_key': opt['place']['key'],
                         'stop_order': opt['stop_order'],
-                        'profile': profile,
+                        'profile': effective_profile,
                     }
                 except (HTTPException, KeyError):
                     pass

@@ -20,7 +20,7 @@ SECTORS = [
 STOP = {"quiero", "busco", "para", "algo", "donde", "puedo", "hay", "tienen", "tiene", "esta",
         "tomar", "tomarme", "beber", "beberme", "gustaria", "quisiera", "podria",
         "hoy", "aqui", "sobre", "lugar", "lugares", "opciones", "santa", "barbara", "quilaco",
-        "comer", "comida", "alojamiento", "cabanas", "artesania", "turismo", "regalo",
+        "comer", "comida", "alojamiento", "artesania", "turismo", "regalo",
         "pasear", "comprar", "horario", "hora", "cuando", "abre", "cierran", "atienden", "ofrece",
         "direccion", "ubicacion", "conocer", "recomienda", "necesito", "dame", "unos", "unas",
         "ideas", "rico", "rica", "alojarme", "hospedarme", "hecho", "mano", "cerca", "quieres",
@@ -37,6 +37,8 @@ TOKEN_ALIASES = {
     "acampar": ("acamp", "camp", "carpa"),
     "acampo": ("acamp", "camp", "carpa"),
     "camping": ("camp", "acamp"),
+    "cabana": ("caban",),
+    "cabanas": ("caban",),
     "hamburgueseria": ("hamburgues", "burger"),
     "hamburguesas": ("hamburgues", "burger"),
     "hamburguesa": ("hamburgues", "burger"),
@@ -195,10 +197,12 @@ def retrieve(
             row["summary"], row["description"], *row.get("offerings", []), row.get("keywords") or "",
         ]))
         matches = sum(_token_matches(word, haystack) for word in tokens)
-        # Un detalle pedido (p. ej. pizza o hamburguesa) debe existir en la ficha; el rubro solo no basta.
+        # Un detalle pedido (p. ej. pizza, cabaña o hamburguesa) debe existir en la ficha; el rubro solo no basta.
         if tokens and matches != len(tokens):
             continue
-        score = matches * 3 + (4 if category else 0) + (2 if sector else 0) + (1 if commune else 0)
+        name_norm = normalize(row["name"])
+        title_bonus = sum(2 for word in tokens if _token_matches(word, name_norm))
+        score = matches * 3 + title_bonus + (4 if category else 0) + (2 if sector else 0) + (1 if commune else 0)
         if score or (commune and not tokens) or (sector and not tokens):
             candidates.append((score, row))
 

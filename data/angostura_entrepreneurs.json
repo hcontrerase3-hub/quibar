@@ -1,8 +1,8 @@
 {
   "source": "https://angosturadelbiobio.cl/?page_id=652",
   "fetched_at": "2026-12-01T22:33:03.263525+00:00",
-  "count": 63,
-  "located_count": 52,
+  "count": 62,
+  "located_count": 51,
   "unlocated_count": 11,
   "photos_downloaded": 63,
   "entries": [
@@ -32,33 +32,6 @@
       "location_verified": true,
       "gmaps_resolved": "https://www.google.com/maps/place/Caba%C3%B1as+Rapa/@-37.6839359,-72.0187028,12z/data=!4m7!3m6!1s0x966b8baf7f80ae51:0x42d4674961cd29d3!8m2!3d-37.7049551!4d-71.8453502!15sCiVjYWJhw7FhcyByYXBhIGNlcmNhIGRlIFNhbnRhIELDoXJiYXJhkgERcmVsaWdpb3VzX2xvZGdpbmfgAQA!16s%2Fg%2F11v0c1b6p4?entry=tts&shorturl=1",
       "photo_filename": "angostura-13689-cabanas-rapa.webp"
-    },
-    {
-      "id": "angostura-5792-camping-fuente-de-agua",
-      "wp_id": 5792,
-      "source_url": "https://angosturadelbiobio.cl/?p=5792",
-      "source_category": "Alojamientos",
-      "name": "Camping Fuente de Agua",
-      "category": "Alojamiento",
-      "commune": "Santa Bárbara",
-      "sector": "Huequecura",
-      "area": "Puente Colgante Huequecura, sector Fuente de Agua, Lo Nieve",
-      "summary": "Cabaña, camping, picnic y mucho más es lo que te espera en este entretenido lugar. Ubicados junto al río Huequecura y el Lago Angostura, en Fuente del Agua podrás disfrutar de sus 3 piscinas, tobogán, kayaks y botes. Contamos con baños con",
-      "description": "Cabaña, camping, picnic y mucho más es lo que te espera en este entretenido lugar. Ubicados junto al río Huequecura y el Lago Angostura, en Fuente del Agua podrás disfrutar de sus 3 piscinas, tobogán, kayaks y botes. Contamos con baños con agua caliente, electricidad en todos los sitios, agua potable y un minimarket. Especial para paseos de curso. ¡Estamos abiertos todo el año!\n\nPuente Colgante Huequecura, sector Fuente de Agua, Lo Nieve\n\n+5 69 7990 8679\n\nFuente de Agua",
-      "offerings": [
-        "Alojamiento",
-        "Estadía turística"
-      ],
-      "hours": "Consultar horario de atención",
-      "whatsapp": "",
-      "keywords": "camping fuente de agua alojamientos alojamiento santa bárbara huequecura puente colgante huequecura, sector fuente de agua, lo nieve",
-      "visual": "camp",
-      "latitude": -37.7426992,
-      "longitude": -71.79239,
-      "location_source": "angosturadelbiobio.cl · Google Maps",
-      "location_verified": true,
-      "gmaps_resolved": "https://www.google.cl/maps/place/Camping+trompelhueno+de+quilaco/@-37.7426949,-71.7945787,17z/data=!3m1!4b1!4m5!3m4!1s0x966c7aeca596ab1f:0x16ead1cc9d7aeef0!8m2!3d-37.7426992!4d-71.79239?shorturl=1",
-      "photo_filename": "angostura-5792-camping-fuente-de-agua.webp"
     },
     {
       "id": "angostura-13044-cerveceria-huequecura",

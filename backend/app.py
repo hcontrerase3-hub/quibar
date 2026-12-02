@@ -451,6 +451,27 @@ def _demo_suffix(row: dict) -> str:
     return " (de ejemplo)" if row.get("demo") else ""
 
 
+def _short_pitch(place: dict, max_len: int = 145) -> str:
+    raw = re.sub(r"\s+", " ", str(place.get("summary") or "")).strip()
+    if not raw:
+        return ""
+    first_sentence = re.split(r"(?<=[.!?])\s+", raw, maxsplit=1)[0].strip()
+    snippet = first_sentence if 20 <= len(first_sentence) <= max_len else raw
+    if len(snippet) > max_len:
+        snippet = snippet[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+    return snippet
+
+
+def _conversational_stop_text(stop_place: dict, extra_min: int, destination_name: str | None = None) -> str:
+    pitch = _short_pitch(stop_place)
+    demo = _demo_suffix(stop_place)
+    if destination_name:
+        lead = f"¡Buena idea! De camino hacia {destination_name} te queda muy cerca «{stop_place['name']}» (+{extra_min} min){demo}"
+        return f"{lead}: {pitch} ¿Lo sumamos como parada?" if pitch else f"{lead}. ¿Lo sumamos como parada?"
+    lead = f"¡Mira! De camino tienes muy cerca «{stop_place['name']}» (+{extra_min} min){demo}"
+    return f"{lead}: {pitch} ¿Te animas a hacer una pausa ahí?" if pitch else f"{lead}, por si te dan ganas de hacer una pausa."
+
+
 def _starter_quick_replies(rows: list[dict]) -> list[QuickReply]:
     chips: list[QuickReply] = []
     if any(r["category"] == "Alojamiento" for r in rows):
@@ -477,13 +498,19 @@ def _build_destination_response(
     plan: dict | None,
     candidates_count: int,
     intent: str,
+    alternatives: list[dict] | None = None,
 ) -> ChatResponse:
     top_stop = plan["suggestions"][0] if (plan and plan["suggestions"]) else None
+    stop_key = top_stop["place"]["key"] if top_stop else None
+    extra_alts = [
+        alt for alt in (alternatives or [])
+        if alt["id"] != primary["id"] and alt["id"] != stop_key
+    ][:3]
     steps = [
         AssistantStep(
             text=dest_text,
             focus_place_key=primary["id"],
-            highlight_keys=[primary["id"]],
+            highlight_keys=[primary["id"], *(alt["id"] for alt in extra_alts)],
             action="focus_place",
             mood="pointing",
         )
@@ -499,10 +526,7 @@ def _build_destination_response(
         suggested_keys = [stop_place["key"]]
         matches_rows.append(stop_place)
         preview = RoutePreview(**top_stop["preview"]) if top_stop.get("preview") else None
-        stop_text = (
-            f"¡Y mira! De camino pasas muy cerca de «{stop_place['name']}» (+{extra_min} min){_demo_suffix(stop_place)}, "
-            "por si te dan ganas de hacer una pausa."
-        )
+        stop_text = _conversational_stop_text(stop_place, extra_min)
         steps.append(
             AssistantStep(
                 text=stop_text,
@@ -533,6 +557,11 @@ def _build_destination_response(
     quick_replies.append(
         QuickReply(label=f"Ver ficha de {primary['name']}", kind="open_place", place_key=primary["id"])
     )
+    for alt in extra_alts:
+        matches_rows.append(alt)
+        quick_replies.append(
+            QuickReply(label=f"Ver ficha: {alt['name']}", kind="open_place", place_key=alt["id"])
+        )
 
     combined_reply = " ".join(s.text for s in steps)
     located_keys = [r.get("key") or r["id"] for r in matches_rows if r.get("located")]
@@ -593,10 +622,7 @@ def _build_stop_refinement_response(
     if chosen_stop:
         stop_place = chosen_stop["place"]
         extra_min = max(1, round(chosen_stop["extra_duration_s"] / 60))
-        step_text = (
-            f"¡Buena idea! Puedes pasar por «{stop_place['name']}» si te vas por este camino "
-            f"(+{extra_min} min hacia {active_dest['name']}){_demo_suffix(stop_place)}."
-        )
+        step_text = _conversational_stop_text(stop_place, extra_min, active_dest["name"])
         preview = RoutePreview(**chosen_stop["preview"]) if chosen_stop.get("preview") else None
         next_journey = JourneyState(
             destination_key=active_dest["id"],
@@ -754,6 +780,12 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
             primary = by_key[dest_id]
             if valid_interactive_reply([reply_text], [primary], rows):
                 plan = plan_chat_journey(primary["id"], profile) if (action == "recommend_destination" and primary.get("located")) else None
+                alts = []
+                if action == "recommend_destination":
+                    alts, _ = retrieve_with_fallback(
+                        request.query, rows, [], fts_scores,
+                        limit=4, exclude_ids={primary["id"]}, origin=origin, category_override=inferred_cat,
+                    )
                 return _build_destination_response(
                     start=start,
                     request=request,
@@ -766,6 +798,7 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
                     plan=plan,
                     candidates_count=len(rag_rows),
                     intent="recommend" if action == "recommend_destination" else "detail",
+                    alternatives=alts,
                 )
 
         if action == "refine_stop" and active_dest is not None and isinstance(stop_id, str) and stop_id in by_key:
@@ -864,7 +897,7 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
     # Flujo principal offline: consulta inicial o cambio de destino (con relajación transparente por sector)
     candidates, sector_relaxed = retrieve_with_fallback(
         request.query, rows, request.context_ids, fts_scores,
-        limit=3, origin=origin, category_override=inferred_cat,
+        limit=4, origin=origin, category_override=inferred_cat,
     )
     intent = intent_of(request.query)
     if not candidates:
@@ -886,19 +919,23 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
         )
 
     primary = candidates[0]
+    alternatives = candidates[1:4] if intent == "recommend" else []
     plan = plan_chat_journey(primary["id"], profile) if (intent == "recommend" and primary.get("located")) else None
     requested_sector = sector_of(request.query)
+    alt_suffix = ""
+    if alternatives:
+        alt_names = ", ".join(f"«{a['name']}»" for a in alternatives[:2])
+        alt_suffix = f" También tienes opciones como {alt_names} para revisar sus fichas."
     if intent != "recommend":
         dest_text = compose([primary], intent)
     elif sector_relaxed and requested_sector:
         dest_text = (
             f"Por ahora no tengo registrado un lugar así justo en {requested_sector}, "
-            f"pero en {_place_location_label(primary)} tienes «{primary['name']}»{_demo_suffix(primary)}. "
-            "¡Te lo muestro en el mapa!"
+            f"pero en {_place_location_label(primary)} tienes «{primary['name']}»{_demo_suffix(primary)}.{alt_suffix}"
         )
     else:
         dest_text = (
-            f"¡Qué buen plan! Tienes «{primary['name']}» en {_place_location_label(primary)}{_demo_suffix(primary)}. "
+            f"¡Qué buen plan! Tienes «{primary['name']}» en {_place_location_label(primary)}{_demo_suffix(primary)}.{alt_suffix} "
             "¡Mira dónde queda en el mapa!"
         )
 
@@ -914,6 +951,7 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
         plan=plan,
         candidates_count=len(candidates),
         intent=intent,
+        alternatives=alternatives,
     )
 
 

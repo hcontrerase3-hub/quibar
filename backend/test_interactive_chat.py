@@ -298,8 +298,9 @@ class InteractiveChatAcceptance(unittest.TestCase):
             camp = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "¿Dónde puedo acampar?"})
             self.assertEqual(camp.status_code, 200)
             camp_data = camp.json()
-            for m in camp_data["matches"][1:]:
-                self.assertNotEqual(m["category"], "Alojamiento")
+            by_match_id = {m["id"]: m for m in camp_data["matches"]}
+            for stop_key in camp_data["journey"]["suggested_keys"]:
+                self.assertNotEqual(by_match_id[stop_key]["category"], "Alojamiento")
 
             # 2. Asking for a place to eat on the way must pick a nearby restaurant, NOT AAA Restaurante Lejano
             eat = self.client.post("/api/quibar/chat", json={
@@ -326,6 +327,41 @@ class InteractiveChatAcceptance(unittest.TestCase):
             closer_data = closer.json()
             self.assertTrue(closer_data["matches"])
             self.assertEqual(closer_data["matches"][0]["category"], "Gastronomía")
+
+    def test_cabanas_query_prioritizes_cabanas_and_offers_multiple_options(self):
+        with session() as db:
+            santa = db.scalar(select(Comuna).where(Comuna.nombre == "Santa Bárbara"))
+            aloj = db.scalar(select(Rubro).where(Rubro.nombre == "Alojamiento"))
+            db.add_all([
+                Comercio(
+                    public_id="cabanas-uno", id_comuna=santa.id, id_rubro=aloj.id,
+                    nombre_fantasia="Cabañas del Valle", resumen="Cabañas equipadas cerca del río.",
+                    descripcion="Cabañas familiares en Huequecura.", direccion_texto="Huequecura",
+                    latitud=-37.735, longitud=-71.892, telefono_whatsapp="+56911110001",
+                    horario_atencion="09:00-20:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Huequecura", location_source="Test", location_verified=True,
+                    ofertas=["Cabañas"], keywords="cabanas alojamiento", visual="stay",
+                ),
+                Comercio(
+                    public_id="cabanas-dos", id_comuna=santa.id, id_rubro=aloj.id,
+                    nombre_fantasia="Cabañas del Bosque", resumen="Cabañas rodeadas de árboles.",
+                    descripcion="Cabañas para descansar en Huequecura.", direccion_texto="Huequecura",
+                    latitud=-37.737, longitud=-71.895, telefono_whatsapp="+56911110002",
+                    horario_atencion="09:00-20:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Huequecura", location_source="Test", location_verified=True,
+                    ofertas=["Cabañas"], keywords="cabanas alojamiento", visual="stay",
+                ),
+            ])
+            db.commit()
+
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", side_effect=httpx.ConnectError("offline")):
+            res = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "muestrame cabañas cerca"})
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertIn("Cabañas", data["matches"][0]["name"])
+            open_chips = [c for c in data["quick_replies"] if c["kind"] == "open_place"]
+            self.assertGreaterEqual(len(open_chips), 2)
 
 
 if __name__ == "__main__":
