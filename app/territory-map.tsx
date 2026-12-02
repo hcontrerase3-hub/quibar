@@ -29,8 +29,9 @@ export default function TerritoryMap({catalog, places, selected, route, suggeste
     fetch('/api/quibar/map',{signal:controller.signal,cache:'no-store'}).then(async response => {
       if (!response.ok) throw Error(); const info = await response.json();
       if (!info.available) { setMessage('El mapa local aún no está instalado. Puedes consultar los lugares de la lista.'); return; }
-      setAvailable(true);setMessage('');current.setMinZoom(info.minZoom);current.setMaxZoom(info.maxZoom);
-      L.tileLayer('/tiles/{z}/{x}/{y}',{minZoom:info.minZoom,maxZoom:info.maxZoom,attribution:info.attribution}).on('tileerror',()=>setMessage('Este nivel o sector no está incluido en el mapa local. Prueba alejando el mapa.')).addTo(current);
+      const effectiveMaxZoom = Math.max(info.maxZoom, 19);
+      setAvailable(true);setMessage('');current.setMinZoom(info.minZoom);current.setMaxZoom(effectiveMaxZoom);
+      L.tileLayer('/tiles/{z}/{x}/{y}',{minZoom:info.minZoom,maxNativeZoom:info.maxZoom,maxZoom:effectiveMaxZoom,attribution:info.attribution}).on('tileerror',()=>setMessage('Este nivel o sector no está incluido en el mapa local. Prueba alejando el mapa.')).addTo(current);
     }).catch(()=>{if(!controller.signal.aborted)setMessage('No pudimos cargar el mapa local. La lista de lugares sigue disponible.');});
     const observer = new ResizeObserver(()=>{current.invalidateSize({pan:false});if(routeLayer.current)current.fitBounds(routeLayer.current.getBounds(),{padding:[55,55],maxZoom:16});else if(previewLayer.current)current.fitBounds(previewLayer.current.getBounds(),{padding:[64,64],maxZoom:16});}); observer.observe(container.current);
     return ()=>{controller.abort();observer.disconnect();previewLayer.current?.remove();previewLayer.current=null;current.remove();map.current=null;layer.current=null;};
@@ -68,7 +69,31 @@ export default function TerritoryMap({catalog, places, selected, route, suggeste
       const markerText=count>1?`${count} lugares${group.items.some(p=>p.demo)?' · incluye ubicaciones de demostración':''}`:`${first.name}${first.demo?first.kind==='business'?' · Ubicación de demostración · negocio ficticio':' · Ubicación de demostración · lugar ficticio':''}`;
       const marker=L.marker([first.latitude!,first.longitude!],{icon,title:markerText+(count>1?'. Toca para acercar':''),keyboard:true,riseOnHover:true,riseOffset:500,zIndexOffset:isSpotlight?800:isHighlighted?650:0}).addTo(markers);
       const tooltip=document.createElement('span');tooltip.textContent=isSpotlight&&spotlight?.label?spotlight.label:isHighlighted?first.name:markerText;marker.bindTooltip(tooltip,{direction:'top',offset:isCircle?[0,-34]:[0,-48],permanent:isSpotlight||isHighlighted,className:isSpotlight||isHighlighted?'spotlight-tooltip':undefined});
-      marker.on('click',()=>{if(count>1){current.fitBounds(L.latLngBounds(group.items.map(p=>[p.latitude!,p.longitude!])),{padding:[60,60],maxZoom:Math.min(current.getZoom()+3,current.getMaxZoom())});}else select.current(first);});
+      marker.on('click',()=>{
+        if(count>1){
+          const bounds=L.latLngBounds(group.items.map(p=>[p.latitude!,p.longitude!]));
+          const span=bounds.getNorthEast().distanceTo(bounds.getSouthWest());
+          const atMax=current.getZoom()>=Math.min(current.getMaxZoom(),18);
+          if(span>20&&!atMax){
+            current.fitBounds(bounds,{padding:[64,64],maxZoom:Math.min(current.getZoom()+3,current.getMaxZoom())});
+          }else{
+            const wrap=document.createElement('div');
+            wrap.className='cluster-popup-list';
+            const title=document.createElement('strong');
+            title.textContent=`${count} lugares en este punto`;
+            wrap.appendChild(title);
+            for(const item of group.items){
+              const btn=document.createElement('button');
+              btn.type='button';
+              btn.className='cluster-popup-item';
+              btn.innerHTML=`<span>${escapeAttr(item.name)}</span><small>${escapeAttr(item.category)}</small>`;
+              btn.addEventListener('click',()=>{current.closePopup();select.current(item);});
+              wrap.appendChild(btn);
+            }
+            L.popup({maxWidth:290,className:'cluster-popup'}).setLatLng([first.latitude!,first.longitude!]).setContent(wrap).openOn(current);
+          }
+        }else select.current(first);
+      });
     }
     if(catalog.station.configured){const icon=L.divIcon({className:'station-marker',html:'<span></span>',iconSize:[24,24]});L.marker([catalog.station.latitude!,catalog.station.longitude!],{icon,title:'Usted está aquí: '+catalog.station.name}).addTo(markers).bindTooltip('Usted está aquí',{permanent:true,direction:'top',offset:[0,-14]});}
   },[places,selected,suggested,spotlight,highlighted,previewRoute,route,catalog.station,revision]);
