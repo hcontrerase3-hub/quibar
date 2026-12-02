@@ -1,0 +1,24 @@
+# Production overlay for nicolas-gserver (100.97.53.61) behind Cloudflare Tunnel.
+# Reuses host Ollama (QUIBAR_OLLAMA_MODE=remote) and binds persistent state to host directories.
+
+services:
+  app:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  model-init:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  state:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${QUIBAR_STATE_DIR:-/home/nicolas/quibar/state}
+  voices:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${QUIBAR_VOICES_DIR:-/home/nicolas/quibar/voices}
