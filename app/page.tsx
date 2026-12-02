@@ -90,7 +90,7 @@ export default function Home(){
     setChatInput('');
     setChatBusy(true);
     setKeyboard(null);
-    const timeout=setTimeout(()=>controller.abort(),12000);
+    const timeout=setTimeout(()=>controller.abort(),25000);
     try{
       const data=await json<ChatApiResponse>('/chat',{
         query:text,
