@@ -531,7 +531,7 @@ def _build_destination_response(
             AssistantStep(
                 text=stop_text,
                 focus_place_key=stop_place["key"],
-                highlight_keys=[primary["id"], stop_place["key"]],
+                highlight_keys=[primary["id"], stop_place["key"], *(alt["id"] for alt in extra_alts)],
                 action="suggest_stop",
                 mood="presenting",
             )
@@ -622,6 +622,10 @@ def _build_stop_refinement_response(
     if chosen_stop:
         stop_place = chosen_stop["place"]
         extra_min = max(1, round(chosen_stop["extra_duration_s"] / 60))
+        extra_stops = [
+            c for c in stop_candidates
+            if c["id"] != stop_place["key"] and c["id"] != active_dest["id"]
+        ][:3]
         step_text = _conversational_stop_text(stop_place, extra_min, active_dest["name"])
         preview = RoutePreview(**chosen_stop["preview"]) if chosen_stop.get("preview") else None
         next_journey = JourneyState(
@@ -632,19 +636,20 @@ def _build_stop_refinement_response(
             rejected_keys=list(dict.fromkeys([*journey.rejected_keys, *journey.suggested_keys]))[:10],
         )
         narration_id = _safe_narration_id(step_text, [active_dest["id"], stop_place["key"]])
+        all_matches = [stop_place, *extra_stops]
         record_chat_metric(start, mode=mode, session_key=request.session_key, scope="circuit",
-                           intent="refine_stop", candidates_count=len(stop_candidates), matches_count=1,
+                           intent="refine_stop", candidates_count=len(stop_candidates), matches_count=len(all_matches),
                            query_chars=len(request.query), fallback_reason=fallback_reason)
         return ChatResponse(
             reply=step_text,
-            matches=[Match(id=stop_place["key"], name=stop_place["name"], category=stop_place["category"], commune=stop_place["commune"])],
+            matches=[Match(id=r.get("key") or r["id"], name=r["name"], category=r["category"], commune=r["commune"]) for r in all_matches],
             mode=mode,
             elapsed_ms=int((time.monotonic() - start) * 1000),
             steps=[
                 AssistantStep(
                     text=step_text,
                     focus_place_key=stop_place["key"],
-                    highlight_keys=[active_dest["id"], stop_place["key"]],
+                    highlight_keys=[active_dest["id"], stop_place["key"], *(r["id"] for r in extra_stops)],
                     action="preview_detour" if preview else "focus_place",
                     mood="pointing",
                 )
@@ -658,6 +663,10 @@ def _build_stop_refinement_response(
                     stop_order=chosen_stop["stop_order"],
                 ),
                 QuickReply(label=f"Ver ficha de {stop_place['name']}", kind="open_place", place_key=stop_place["key"]),
+                *[
+                    QuickReply(label=f"Ver ficha: {r['name']}", kind="open_place", place_key=r["id"])
+                    for r in extra_stops[:2]
+                ],
                 QuickReply(label="Seguir sin paradas", kind="confirm_route", place_key=active_dest["id"]),
             ],
             journey=next_journey,
@@ -665,6 +674,7 @@ def _build_stop_refinement_response(
         )
 
     best = stop_candidates[0]
+    extra_stops = [c for c in stop_candidates[1:4] if c["id"] != active_dest["id"]]
     step_text = llm_reply or (
         f"¡Claro! Para hacer una pausa te propongo «{best['name']}» en {_place_location_label(best)}{_demo_suffix(best)}: "
         f"{best['summary']} ¡Te lo muestro en el mapa!"
@@ -677,17 +687,22 @@ def _build_stop_refinement_response(
         rejected_keys=list(dict.fromkeys([*journey.rejected_keys, *journey.suggested_keys]))[:10],
     )
     narration_id = _safe_narration_id(step_text, [best["id"]]) if best.get("located") else None
+    all_matches = [best, *extra_stops]
     record_chat_metric(start, mode=mode, session_key=request.session_key, scope="circuit",
-                       intent="refine_stop", candidates_count=len(stop_candidates), matches_count=1,
+                       intent="refine_stop", candidates_count=len(stop_candidates), matches_count=len(all_matches),
                        query_chars=len(request.query), fallback_reason=fallback_reason)
     return ChatResponse(
         reply=step_text,
-        matches=[Match(id=best["id"], name=best["name"], category=best["category"], commune=best["commune"])],
+        matches=[Match(id=r["id"], name=r["name"], category=r["category"], commune=r["commune"]) for r in all_matches],
         mode=mode,
         elapsed_ms=int((time.monotonic() - start) * 1000),
-        steps=[AssistantStep(text=step_text, focus_place_key=best["id"], highlight_keys=[best["id"]], action="focus_place", mood="presenting")],
+        steps=[AssistantStep(text=step_text, focus_place_key=best["id"], highlight_keys=[r["id"] for r in all_matches], action="focus_place", mood="presenting")],
         quick_replies=[
             QuickReply(label=f"Ver ficha de {best['name']}", kind="open_place", place_key=best["id"]),
+            *[
+                QuickReply(label=f"Ver ficha: {r['name']}", kind="open_place", place_key=r["id"])
+                for r in extra_stops[:2]
+            ],
             QuickReply(label=f"Ir directo a {active_dest['name']}", kind="confirm_route", place_key=active_dest["id"]),
         ],
         journey=next_journey,
