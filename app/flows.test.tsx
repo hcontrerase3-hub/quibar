@@ -343,3 +343,39 @@ test("el asistente flotante de Quíbar colapsa el panel, guía el mapa en dos tu
   expect((routeCalls[0] as { destination: string; stops: string[] }).destination).toBe(camping.key);
   expect((routeCalls[0] as { destination: string; stops: string[] }).stops).toEqual([burger.key]);
 });
+
+test("hacer clic en otro lugar conserva la ruta activa y permite añadirlo como parada", async () => {
+  const destination = { ...place, id: "dest-1", key: "business:dest-1", name: "Camping Destino" };
+  const other = { ...place, id: "other-1", key: "business:other-1", name: "Quincho Ilwen" };
+  const routeCalls: unknown[] = [];
+
+  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/places")) return response({ ...catalog, places: [destination, other] });
+    if (url.endsWith("/routes")) {
+      const body = JSON.parse(String(init?.body ?? "{}"));
+      routeCalls.push(body);
+      return response({ ...route, destination, stops: body.stops?.length ? [other] : [] });
+    }
+    if (url.endsWith("/suggestions")) return response({ suggestions: [], text: "Ruta lista", narration_id: "n-1" });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  await screen.findByLabelText("Mapa del circuito");
+  await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
+  await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Camping Destino/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Cómo llegar/ }));
+  await screen.findByText("Tu recorrido");
+
+  // Volver a Lugares y abrir otra ficha no debe borrar la ruta activa
+  await userEvent.click(screen.getByRole("tab", { name: /Lugares/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Todos los lugares/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Quincho Ilwen/ }));
+  expect(screen.getByRole("tab", { name: "Ruta activa" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Añadir como parada/ })).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: /Añadir como parada/ }));
+  await waitFor(() => expect(routeCalls).toHaveLength(2));
+  expect((routeCalls[1] as { destination: string; stops: string[] }).stops).toEqual([other.key]);
+});

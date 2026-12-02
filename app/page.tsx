@@ -46,7 +46,7 @@ export default function Home(){
 
   useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const restart=()=>{clearTimeout(timer);timer=setTimeout(()=>reset('TIMEOUT_INACTIVIDAD'),60000);};for(const type of ['pointerdown','keydown','input','touchstart'])window.addEventListener(type,restart);restart();return()=>{clearTimeout(timer);for(const type of ['pointerdown','keydown','input','touchstart'])window.removeEventListener(type,restart);};},[reset]);
 
-  function selectPlace(place:Place){if(route&&route.destination.key!==place.key)clearRoute();setSelectedKey(place.key);setPanelOpen(true);setPanelTab('places');setKeyboard(null);setVoiceError('');track('CLICK_FICHA',place.kind==='business'?place.id:undefined,{placeKey:place.key,panel:'places'});}
+  function selectPlace(place:Place){setSelectedKey(place.key);setPanelOpen(true);setPanelTab('places');setKeyboard(null);setVoiceError('');track('CLICK_FICHA',place.kind==='business'?place.id:undefined,{placeKey:place.key,panel:'places'});}
 
   async function json<T>(path:string,body:unknown,signal:AbortSignal):Promise<T>{const response=await fetch('/api/quibar'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,cache:'no-store'});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(typeof data.detail==='string'?data.detail:'No pudimos completar la solicitud. Vuelve a intentar.');}return response.json();}
 
@@ -250,7 +250,7 @@ export default function Home(){
           {routeError&&<p role="alert" className="travel-error">{routeError}</p>}
 
           {panelTab==='places'&&(selected?<section className="place-detail">
-            <button className="text-button" onClick={()=>{setSelectedKey(null);clearRoute();}}><ArrowLeft size={18}/> Todos los lugares</button>
+            <button className="text-button" onClick={()=>{setSelectedKey(null);}}><ArrowLeft size={18}/> Todos los lugares</button>
             {selected.photos?.[0]&&<img className="place-photo" src={selected.photos[0].url} alt={selected.photos[0].alt} loading="lazy" decoding="async"/>}
             <div className="place-detail-header">
               {selected.logo_url&&<img className="place-detail-logo" src={selected.logo_url} alt={`Logotipo de ${selected.name}`} loading="lazy" decoding="async"/>}
@@ -267,7 +267,11 @@ export default function Home(){
               <button aria-pressed={profile==='walking'} onClick={()=>{setProfile('walking');if(request)void calculate({...request,profile:'walking'});}}><Footprints size={20}/> A pie</button>
               <button aria-pressed={profile==='driving'} onClick={()=>{setProfile('driving');if(request)void calculate({...request,profile:'driving'});}}><Car size={20}/> En vehículo</button>
             </div>
-            {!selected.located?<p className="travel-note">Esta ficha aún no tiene coordenadas verificadas.</p>:!catalog.station.configured?<p className="travel-note">El equipo debe configurar la ubicación del tótem para mostrar cómo llegar.</p>:<button className="travel-primary" disabled={busy} onClick={()=>void calculate({destination:selected.key,profile,stops:[]})}><Navigation size={20}/>{busy?'Calculando recorrido…':route?'Recalcular ruta directa':'Cómo llegar'}<ArrowRight size={19}/></button>}
+            {!selected.located?<p className="travel-note">Esta ficha aún no tiene coordenadas verificadas.</p>:!catalog.station.configured?<p className="travel-note">El equipo debe configurar la ubicación del tótem para mostrar cómo llegar.</p>:<>
+              {route&&request&&selected.key!==route.destination.key&&!request.stops.includes(selected.key)&&request.stops.length<3&&<button className="travel-primary" disabled={busy} onClick={()=>{track('PARADA_CONFIRMADA',selected.kind==='business'?selected.id:undefined,{placeKey:selected.key,panel:'places',profile:request.profile});void calculate({...request,stops:[...request.stops,selected.key]});}}><Plus size={20}/>{busy?'Calculando recorrido…':'Añadir como parada'}</button>}
+              <button className="travel-primary" disabled={busy} onClick={()=>void calculate({destination:selected.key,profile,stops:[]})}><Navigation size={20}/>{busy?'Calculando recorrido…':route?(selected.key===route.destination.key?'Recalcular ruta directa':'Cambiar destino'):'Cómo llegar'}<ArrowRight size={19}/></button>
+              {route&&<button className="text-button" onClick={()=>setPanelTab('route')}><Navigation size={16}/> Volver a tu ruta activa</button>}
+            </>}
           </section>:<>
             <div className="kind-tabs" role="group" aria-label="Tipo de lugar">
               {[['Todos','Todos'],['business','Comercios'],['interest','Atractivos']].map(([v,label])=><button key={v} aria-pressed={kind===v} onClick={()=>setKind(v)}>{label}</button>)}

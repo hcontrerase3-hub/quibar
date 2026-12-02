@@ -264,6 +264,69 @@ class InteractiveChatAcceptance(unittest.TestCase):
             self.assertIn("Quíbar", data["reply"])
             self.assertEqual(data["matches"], [])
 
+    def test_proximity_ranking_and_mas_cercano_refinement_without_redundant_lodging(self):
+        # Add a second camping right next to the destination and a distant restaurant alphabetically earlier
+        with session() as db:
+            santa = db.scalar(select(Comuna).where(Comuna.nombre == "Santa Bárbara"))
+            aloj = db.scalar(select(Rubro).where(Rubro.nombre == "Alojamiento"))
+            gastro = db.scalar(select(Rubro).where(Rubro.nombre == "Gastronomía"))
+            db.add_all([
+                Comercio(
+                    public_id="camping-vecino", id_comuna=santa.id, id_rubro=aloj.id,
+                    nombre_fantasia="Camping Vecino", resumen="Otro camping cercano.",
+                    descripcion="Otro camping al lado del destino.", direccion_texto="Huequecura",
+                    latitud=-37.734, longitud=-71.894, telefono_whatsapp="+56911112222",
+                    horario_atencion="09:00-20:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Huequecura", location_source="Test", location_verified=True,
+                    ofertas=["Camping"], keywords="camping acampar", visual="camp",
+                ),
+                Comercio(
+                    public_id="aaa-restaurante-lejano", id_comuna=santa.id, id_rubro=gastro.id,
+                    nombre_fantasia="AAA Restaurante Lejano", resumen="Restaurante muy lejos en Santa Bárbara.",
+                    descripcion="Restaurante a más de 20 km.", direccion_texto="Centro Santa Bárbara",
+                    latitud=-37.660, longitud=-72.050, telefono_whatsapp="+56933334444",
+                    horario_atencion="12:00-22:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Santa Bárbara", location_source="Test", location_verified=True,
+                    ofertas=["Almuerzos"], keywords="comer restaurante comida", visual="food",
+                ),
+            ])
+            db.commit()
+
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", side_effect=httpx.ConnectError("offline")):
+            # 1. Camping destination should NOT suggest another camping as a "pausa"
+            camp = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "¿Dónde puedo acampar?"})
+            self.assertEqual(camp.status_code, 200)
+            camp_data = camp.json()
+            for m in camp_data["matches"][1:]:
+                self.assertNotEqual(m["category"], "Alojamiento")
+
+            # 2. Asking for a place to eat on the way must pick a nearby restaurant, NOT AAA Restaurante Lejano
+            eat = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "y algun lugar para parar para comer",
+                "journey": camp_data["journey"],
+            })
+            self.assertEqual(eat.status_code, 200)
+            eat_data = eat.json()
+            self.assertTrue(eat_data["matches"])
+            self.assertNotEqual(eat_data["matches"][0]["name"], "AAA Restaurante Lejano")
+
+            # 3. Follow-up "algo mas cercano?" must inherit Gastronomía and still return a valid place
+            closer = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "algo mas cercano?",
+                "journey": eat_data["journey"],
+                "history": [
+                    {"role": "user", "content": "¿Dónde puedo acampar?"},
+                    {"role": "user", "content": "y algun lugar para parar para comer"},
+                ],
+            })
+            self.assertEqual(closer.status_code, 200)
+            closer_data = closer.json()
+            self.assertTrue(closer_data["matches"])
+            self.assertEqual(closer_data["matches"][0]["category"], "Gastronomía")
+
 
 if __name__ == "__main__":
     unittest.main()

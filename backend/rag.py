@@ -1,5 +1,6 @@
 """Recuperación local y respuestas compuestas exclusivamente con datos aprobados."""
 
+import math
 import re
 import unicodedata
 
@@ -56,6 +57,51 @@ FOLLOWUP = re.compile(r"\b(y su|y sus|de ese|de esa|ese lugar|esa opcion|su hora
 REFINEMENT_CUE = re.compile(
     r"\b(prefiero|mejor|en vez|en lugar de|otra opcion|otro restaurante|otra comida|otra parada|cambiar|cambia|de camino|en el camino|parar en|pasar por)\b"
 )
+PROXIMITY_CUE = re.compile(
+    r"\b(mas cerca|mas cercano|mas cercana|algo cercano|algo cerca|por aqui|por aca|al lado|cerquita|sin alejar|menos desvio|lo mas cerca)\b"
+)
+
+
+def _coords(place: dict | None) -> tuple[float, float] | None:
+    if not place:
+        return None
+    lat, lon = place.get("latitude"), place.get("longitude")
+    if lat is None or lon is None:
+        return None
+    return float(lat), float(lon)
+
+
+def distance_km(a: dict | None, b: dict | None) -> float:
+    ca, cb = _coords(a), _coords(b)
+    if not ca or not cb:
+        return float("inf")
+    lat1, lon1 = math.radians(ca[0]), math.radians(ca[1])
+    lat2, lon2 = math.radians(cb[0]), math.radians(cb[1])
+    dlat, dlon = lat2 - lat1, lon2 - lon1
+    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return 12742.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def route_distance_km(place: dict, origin: dict | None, destination: dict | None = None) -> float:
+    """Distancia aproximada en km desde un lugar al segmento origen→destino (o al tótem)."""
+    cp = _coords(place)
+    co = _coords(origin)
+    if not cp or not co:
+        return float("inf")
+    cd = _coords(destination)
+    if not cd:
+        return distance_km(place, origin)
+    scale = math.cos(math.radians(cp[0]))
+    px, py = cp[1] * 111.32 * scale, cp[0] * 111.32
+    ax, ay = co[1] * 111.32 * scale, co[0] * 111.32
+    bx, by = cd[1] * 111.32 * scale, cd[0] * 111.32
+    dx, dy = bx - ax, by - ay
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) if (dx or dy) else 0.0
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def is_proximity_refinement(query: str) -> bool:
+    return bool(PROXIMITY_CUE.search(normalize(query)))
 
 
 def normalize(value: str) -> str:
@@ -80,7 +126,7 @@ def is_stop_refinement(query: str, has_destination: bool) -> bool:
     q = normalize(query)
     if FOLLOWUP.search(q) or NAMED.search(q):
         return False
-    if REFINEMENT_CUE.search(q):
+    if REFINEMENT_CUE.search(q) or PROXIMITY_CUE.search(q):
         return True
     # Si ya hay destino y solo menciona un rubro de paso sin cambiar de sector ni pedir alojamiento.
     cat = category_of(q)
@@ -108,6 +154,9 @@ def retrieve(
     *,
     limit: int = 3,
     exclude_ids: set[str] | None = None,
+    origin: dict | None = None,
+    destination: dict | None = None,
+    category_override: str | None = None,
 ) -> list[dict]:
     """No recupera negocios suspendidos, ni inventa candidatos ante nombres desconocidos."""
     excluded = exclude_ids or set()
@@ -124,7 +173,7 @@ def retrieve(
         if contextual:
             return contextual[:limit]
 
-    category = category_of(q)
+    category = category_of(q) or category_override
     commune = "Santa Bárbara" if "santa barbara" in q else "Quilaco" if "quilaco" in q else None
     sector = sector_of(q)
     sector_tokens = set(re.findall(r"[a-z0-9]+", normalize(sector))) if sector else set()
@@ -152,12 +201,18 @@ def retrieve(
         score = matches * 3 + (4 if category else 0) + (2 if sector else 0) + (1 if commune else 0)
         if score or (commune and not tokens) or (sector and not tokens):
             candidates.append((score, row))
-    return [
-        row for _, row in sorted(
-            candidates,
-            key=lambda pair: (-pair[0], (text_scores or {}).get(pair[1]["id"], 0), pair[1]["name"]),
-        )[:limit]
-    ]
+
+    use_proximity = _coords(origin) is not None and not commune and not sector
+
+    def sort_key(pair):
+        score, row = pair
+        dist = route_distance_km(row, origin, destination) if use_proximity else 0.0
+        fts = (text_scores or {}).get(row["id"], 0)
+        if use_proximity:
+            return (-score, round(dist, 3), fts, row["name"])
+        return (-score, fts, row["name"])
+
+    return [row for _, row in sorted(candidates, key=sort_key)[:limit]]
 
 
 def intent_of(query: str) -> str:
@@ -204,9 +259,16 @@ def retrieve_with_fallback(
     *,
     limit: int = 3,
     exclude_ids: set[str] | None = None,
+    origin: dict | None = None,
+    destination: dict | None = None,
+    category_override: str | None = None,
 ) -> tuple[list[dict], bool]:
     """Busca en el sector pedido; si no hay coincidencia allí, relaja el sector transparentemente."""
-    direct = retrieve(query, rows, context_ids, text_scores, limit=limit, exclude_ids=exclude_ids)
+    direct = retrieve(
+        query, rows, context_ids, text_scores,
+        limit=limit, exclude_ids=exclude_ids,
+        origin=origin, destination=destination, category_override=category_override,
+    )
     if direct:
         return direct, False
     sector = sector_of(query)
@@ -216,7 +278,11 @@ def retrieve_with_fallback(
     relaxed_query = re.sub(re.escape(normalize(sector)), "", normalize(query)).strip()
     if not relaxed_query:
         return [], False
-    relaxed = retrieve(relaxed_query, rows, context_ids, text_scores, limit=limit, exclude_ids=exclude_ids)
+    relaxed = retrieve(
+        relaxed_query, rows, context_ids, text_scores,
+        limit=limit, exclude_ids=exclude_ids,
+        origin=origin, destination=destination, category_override=category_override,
+    )
     return relaxed, bool(relaxed)
 
 
@@ -226,9 +292,11 @@ def build_rag_context(
     text_scores: dict[str, float] | None = None,
     *,
     active_dest_key: str | None = None,
+    origin: dict | None = None,
+    category_hint: str | None = None,
     limit: int = 15,
 ) -> list[dict]:
-    """Arma un paquete compacto de lugares aprobados para que Ollama converse con grounding real."""
+    """Arma un paquete compacto de lugares aprobados priorizando cercanía para grounding con Ollama."""
     approved_rows = [r for r in rows if r["status"] == "Aprobado"]
     if len(approved_rows) <= limit:
         return approved_rows
@@ -241,22 +309,30 @@ def build_rag_context(
             picked.append(row)
 
     by_id = {r["id"]: r for r in approved_rows}
-    if active_dest_key and active_dest_key in by_id:
-        add(by_id[active_dest_key])
-    matched, _ = retrieve_with_fallback(query, approved_rows, [], text_scores, limit=6)
+    active_dest = by_id.get(active_dest_key) if active_dest_key else None
+    if active_dest:
+        add(active_dest)
+    matched, _ = retrieve_with_fallback(
+        query, approved_rows, [], text_scores,
+        limit=8, origin=origin, destination=active_dest, category_override=category_hint,
+    )
     for row in matched:
         add(row)
+    cat = category_of(query) or category_hint
+    ordered = (
+        sorted(approved_rows, key=lambda r: (route_distance_km(r, origin, active_dest), r["name"]))
+        if _coords(origin)
+        else approved_rows
+    )
+    if cat:
+        for row in ordered:
+            if row["category"] == cat or (cat == "Turismo" and row.get("kind") == "interest"):
+                add(row)
     if text_scores:
         for key, _ in sorted(text_scores.items(), key=lambda pair: pair[1]):
             if key in by_id:
                 add(by_id[key])
-    cat = category_of(query)
-    if cat:
-        for row in approved_rows:
-            if row["category"] == cat or (cat == "Turismo" and row.get("kind") == "interest"):
-                add(row)
-    # Completa con diversidad de rubros del circuito
-    for row in approved_rows:
+    for row in ordered:
         add(row)
     return picked
 

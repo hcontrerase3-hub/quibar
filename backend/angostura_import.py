@@ -216,11 +216,33 @@ def _download_webp(image_url: str, destination: Path) -> bool:
         return False
 
 
+GENERIC_SLOGANS = {
+    "¡una forma única de alojar!",
+    "una forma única de alojar",
+    "¡ven a degustar exquisitos platos!",
+    "ven a degustar exquisitos platos",
+    "¡disfruta la aventura en el destino angostura del biobío!",
+    "¡productos típicos, de calidad y elaborados por talentosos artesanos!",
+    "¡productos típicos, de calidad elaborado por talentosos artesanos!",
+    "¡olvídate de la rutina!",
+    "restaurante",
+    "alojamiento",
+    "alojamientos",
+    "productos artesanales",
+    "turismo aventura",
+    "viajes y tours",
+    "relajo y salud",
+}
+
+
 def _build_description_and_summary(name: str, source_cat: str, lines: list[str]) -> tuple[str, str]:
-    noise = {"contacto", "saber más", "conoce más", "como llegar", "cómo llegar", "waze", "whatsapp", "instagram", "facebook"}
+    noise = {
+        "contacto", "saber más", "conoce más", "como llegar", "cómo llegar",
+        "waze", "whatsapp", "instagram", "facebook", *GENERIC_SLOGANS,
+    }
     clean_lines = []
     for line in lines:
-        low = line.lower()
+        low = line.lower().strip()
         if low == name.lower() or low in noise:
             continue
         if re.match(r"^(?:https?://|\+?\s*56\s*9|\d[\d\s\-]{7,}$)", line):

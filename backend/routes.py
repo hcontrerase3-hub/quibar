@@ -241,9 +241,12 @@ def recommend(data):
     base = road_route([origin, *targets], data.profile)
     if len(data.stops) >= 3:
         return base, targets[-1], []
+    dest_category = targets[-1].get('category')
     candidates = []
     for key, place in places.items():
         if key in [data.destination, *data.stops]:
+            continue
+        if dest_category == 'Alojamiento' and place.get('category') == 'Alojamiento':
             continue
         distance, position = along(place, base['geometry']['coordinates'])
         if distance <= (300 if data.profile == 'walking' else 1000):
@@ -265,7 +268,7 @@ def recommend(data):
         return None
     with ThreadPoolExecutor(max_workers=3) as pool:
         options = [p for p in pool.map(evaluate, candidates[:10]) if p]
-    options.sort(key=lambda p: (p['extra_duration_s'], p['position'], p['place']['key']))
+    options.sort(key=lambda p: (p['place'].get('category') == dest_category, p['extra_duration_s'], p['position'], p['place']['key']))
     selected, categories = [], set()
     for option in options:
         if option['place']['category'] not in categories:
@@ -347,7 +350,7 @@ def evaluate_detour_candidates(
         return None
 
     with ThreadPoolExecutor(max_workers=3) as pool:
-        options = [item for item in pool.map(evaluate, filtered[:6]) if item]
+        options = [item for item in pool.map(evaluate, filtered[:10]) if item]
     options.sort(key=lambda p: (p['extra_duration_s'], p['position'], p['place']['key']))
     current_places = {p['key']: p for p in public_places() if p['located']}
     if any(current_places.get(p['key']) != p for p in targets) or station() != origin:
@@ -377,6 +380,10 @@ def plan_chat_journey(
             base, destination, options = evaluate_detour_candidates(
                 destination_key, profile, active_stops, filtered_keys
             )
+            if not options and profile == 'walking':
+                base, destination, options = evaluate_detour_candidates(
+                    destination_key, 'driving', active_stops, filtered_keys
+                )
             return {
                 'base': base,
                 'destination': destination,
