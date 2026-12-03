@@ -363,6 +363,117 @@ class InteractiveChatAcceptance(unittest.TestCase):
             open_chips = [c for c in data["quick_replies"] if c["kind"] == "open_place"]
             self.assertGreaterEqual(len(open_chips), 2)
 
+    def test_semantic_adventure_relax_and_spa_queries(self):
+        with session() as db:
+            santa = db.scalar(select(Comuna).where(Comuna.nombre == "Santa Bárbara"))
+            turismo = db.scalar(select(Rubro).where(Rubro.nombre == "Turismo"))
+            gastro = db.scalar(select(Rubro).where(Rubro.nombre == "Gastronomía"))
+            db.add_all([
+                Comercio(
+                    public_id="domos-biobio-aventura", id_comuna=santa.id, id_rubro=turismo.id,
+                    nombre_fantasia="Domos Biobío Aventura",
+                    resumen="Si buscas un espacio de turismo aventura en Ralco.",
+                    descripcion="Para quienes buscan un espacio al aire libre con rafting y kayak.",
+                    direccion_texto="Ralco km 12",
+                    latitud=-37.735, longitud=-71.892, telefono_whatsapp="+56911110011",
+                    horario_atencion="09:00-19:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Ralco", location_source="Test", location_verified=True,
+                    ofertas=["Turismo aventura", "Actividades al aire libre"],
+                    keywords="domos biobio aventura turismo aventura ralco", visual="outdoors",
+                ),
+                Comercio(
+                    public_id="spa-angostura", id_comuna=santa.id, id_rubro=turismo.id,
+                    nombre_fantasia="Spa & Tinajas Angostura",
+                    resumen="Centro de spa, tinajas calientes y masajes de relajación.",
+                    descripcion="Relajo y bienestar junto al embalse con sauna y terapias.",
+                    direccion_texto="Huequecura km 6",
+                    latitud=-37.720, longitud=-71.820, telefono_whatsapp="+56911110012",
+                    horario_atencion="10:00-21:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Huequecura", location_source="Test", location_verified=True,
+                    ofertas=["Relajo y bienestar", "Servicios de salud"],
+                    keywords="spa tinajas angostura relajo y salud huequecura", visual="outdoors",
+                ),
+                Comercio(
+                    public_id="cabana-del-cordero", id_comuna=santa.id, id_rubro=gastro.id,
+                    nombre_fantasia="Cabaña del Cordero",
+                    resumen="Si buscas un buen espacio para comer cordero al palo.",
+                    descripcion="Asados y cocina tradicional en Santa Bárbara.",
+                    direccion_texto="Santa Bárbara centro",
+                    latitud=-37.702, longitud=-71.802, telefono_whatsapp="+56911110013",
+                    horario_atencion="12:00-22:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Santa Bárbara", location_source="Test", location_verified=True,
+                    ofertas=["Gastronomía local", "Cordero al palo"],
+                    keywords="cabana del cordero restaurantes gastronomia", visual="food",
+                ),
+            ])
+            db.commit()
+
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", side_effect=httpx.ConnectError("offline")):
+            adv = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "busca un lugar para hacer aventuras"})
+            self.assertEqual(adv.status_code, 200)
+            adv_data = adv.json()
+            self.assertTrue(adv_data["matches"])
+            self.assertEqual(adv_data["matches"][0]["name"], "Domos Biobío Aventura")
+
+            relax = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "quiero relajarme"})
+            self.assertEqual(relax.status_code, 200)
+            relax_data = relax.json()
+            self.assertTrue(relax_data["matches"])
+            self.assertEqual(relax_data["matches"][0]["name"], "Spa & Tinajas Angostura")
+
+            spa = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "busca un spa"})
+            self.assertEqual(spa.status_code, 200)
+            spa_data = spa.json()
+            self.assertTrue(spa_data["matches"])
+            self.assertEqual(spa_data["matches"][0]["name"], "Spa & Tinajas Angostura")
+            dest_step = spa_data["steps"][0]
+            self.assertIn("Spa & Tinajas Angostura", dest_step["text"])
+            self.assertNotIn("Domos Biobío Aventura", dest_step["text"])
+            self.assertNotIn("Cabaña del Cordero", dest_step["text"])
+            self.assertEqual(dest_step["highlight_keys"], ["business:spa-angostura"])
+
+    def test_rejecting_suggested_lodging_stop_recommends_another_lodging(self):
+        with session() as db:
+            santa = db.scalar(select(Comuna).where(Comuna.nombre == "Santa Bárbara"))
+            aloj = db.scalar(select(Rubro).where(Rubro.nombre == "Alojamiento"))
+            db.add(
+                Comercio(
+                    public_id="complejo-el-maiten", id_comuna=santa.id, id_rubro=aloj.id,
+                    nombre_fantasia="Complejo El Maitén",
+                    resumen="La mejor y más variada oferta de alojamiento.",
+                    descripcion="Complejo turístico con cabañas y camping.",
+                    direccion_texto="Ruta Q61 km 4",
+                    latitud=-37.703, longitud=-71.803, telefono_whatsapp="+56911110021",
+                    horario_atencion="09:00-21:00", estado_moderacion="Aprobado", demo=False,
+                    sector="Huequecura", location_source="Test", location_verified=True,
+                    ofertas=["Alojamiento", "Cabañas"], keywords="complejo el maiten alojamiento",
+                    visual="stay",
+                )
+            )
+            db.commit()
+
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", side_effect=httpx.ConnectError("offline")):
+            res = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "ya conozco ese lugar, recomiendame otro alojamiento",
+                "journey": {
+                    "destination_key": "business:restaurante-del-camino",
+                    "stops": [],
+                    "profile": "walking",
+                    "suggested_keys": ["business:complejo-el-maiten"],
+                    "rejected_keys": [],
+                },
+            })
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertTrue(data["matches"])
+            self.assertEqual(data["matches"][0]["category"], "Alojamiento")
+            self.assertNotEqual(data["matches"][0]["name"], "Complejo El Maitén")
+            self.assertEqual(data["journey"]["destination_key"], "business:restaurante-del-camino")
+            self.assertIn("business:complejo-el-maiten", data["journey"]["rejected_keys"])
+
 
 if __name__ == "__main__":
     unittest.main()

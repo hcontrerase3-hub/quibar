@@ -168,73 +168,103 @@ export default function QuibarAssistant({
       </div>
 
       {open && (
-        <section className="quibar-dock" aria-label="Conversación interactiva con Quíbar">
-          <header className="quibar-dock-header">
-            <div className="quibar-dock-title">
-              <Sparkles size={18} aria-hidden="true" />
-              <div>
-                <h2>Quíbar</h2>
-                <p role="status">{statusSubtitle}</p>
+        <>
+          <section className="quibar-dock" aria-label="Conversación interactiva con Quíbar">
+            <header className="quibar-dock-header">
+              <div className="quibar-dock-title">
+                <Sparkles size={20} aria-hidden="true" />
+                <div>
+                  <h2>Quíbar</h2>
+                  <p role="status">{statusSubtitle}</p>
+                </div>
               </div>
-            </div>
-            <div className="quibar-dock-actions">
-              {narrationId && (
+              <div className="quibar-dock-actions">
+                {narrationId && (
+                  <button
+                    type="button"
+                    className="quibar-icon-btn"
+                    aria-label={speaking ? 'Detener voz de Quíbar' : 'Escuchar a Quíbar'}
+                    onClick={onListen}
+                  >
+                    {speaking ? <Square size={17} /> : <Volume2 size={18} />}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="quibar-icon-btn"
-                  aria-label={speaking ? 'Detener voz de Quíbar' : 'Escuchar a Quíbar'}
-                  onClick={onListen}
+                  aria-label="Minimizar asistente Quíbar"
+                  onClick={() => onToggle(false)}
                 >
-                  {speaking ? <Square size={17} /> : <Volume2 size={18} />}
+                  <Minimize2 size={18} />
                 </button>
-              )}
-              <button
-                type="button"
-                className="quibar-icon-btn"
-                aria-label="Minimizar asistente Quíbar"
-                onClick={() => onToggle(false)}
-              >
-                <Minimize2 size={18} />
-              </button>
-            </div>
-          </header>
-
-          <div className="quibar-dock-log" ref={logRef} role="log" aria-live="polite">
-            {!entries.length && (
-              <p className="quibar-welcome">
-                ¡Hola! Soy <strong>Quíbar</strong>, tu zorro explorador. Cuéntame qué tienes ganas de hacer (como <strong>acampar</strong> o <strong>comer algo rico</strong>) y te muestro los lugares y caminos en el mapa.
-              </p>
-            )}
-            {entries.map((entry) => {
-              const target = entry.placeKey ? places.find((p) => p.key === entry.placeKey) : null;
-              return (
-                <div key={entry.id} className={`quibar-msg ${entry.role} ${entry.action ?? ''}`}>
-                  <p>{entry.text}</p>
-                  {target && entry.role === 'assistant' && (
-                    <button
-                      type="button"
-                      className="quibar-place-pill"
-                      onClick={() => onFocusPlace(target.key)}
-                    >
-                      <MapPin size={15} aria-hidden="true" />
-                      <span>Ver en el mapa: {target.name}</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-            {thinking && (
-              <div className="quibar-msg assistant is-thinking" role="status">
-                <span className="quibar-dots" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>Quíbar está consultando lugares y caminos…</span>
               </div>
-            )}
-          </div>
+            </header>
+
+            <div className="quibar-dock-log" ref={logRef} role="log" aria-live="polite">
+              {!entries.length && (
+                <p className="quibar-welcome">
+                  ¡Hola! Soy <strong>Quíbar</strong>, tu zorro explorador. Cuéntame qué tienes ganas de hacer (como <strong>acampar</strong> o <strong>comer algo rico</strong>) y te muestro los lugares y caminos en el mapa.
+                </p>
+              )}
+              {entries.map((entry) => {
+                const target = entry.placeKey ? places.find((p) => p.key === entry.placeKey) : null;
+                return (
+                  <div key={entry.id} className={`quibar-msg ${entry.role} ${entry.action ?? ''}`}>
+                    <p>{entry.text}</p>
+                    {target && entry.role === 'assistant' && (
+                      <button
+                        type="button"
+                        className="quibar-place-pill"
+                        onClick={() => onFocusPlace(target.key)}
+                      >
+                        <MapPin size={16} aria-hidden="true" />
+                        <span>Ver en el mapa: {target.name}</span>
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {thinking && (
+                <div className="quibar-msg assistant is-thinking" role="status">
+                  <span className="quibar-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>Quíbar está consultando lugares y caminos…</span>
+                </div>
+              )}
+            </div>
+
+            <form
+              className="quibar-dock-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSend();
+              }}
+            >
+              <label className="sr-only" htmlFor="quibar-dock-input">
+                Pregúntale a Quíbar
+              </label>
+              <input
+                id="quibar-dock-input"
+                inputMode="none"
+                maxLength={250}
+                value={input}
+                onFocus={onFocusKeyboard}
+                onChange={(e) => onInputChange(e.target.value)}
+                placeholder="Ej: Quiero acampar por Huequecura…"
+              />
+              <button
+                type="submit"
+                aria-label="Enviar pregunta a Quíbar"
+                disabled={thinking || !input.trim() || !ready || disabled}
+              >
+                <Send size={18} />
+              </button>
+            </form>
+          </section>
 
           {chips.length > 0 && !thinking && (
             <div className="quibar-chips" role="group" aria-label="Acciones sugeridas">
@@ -247,42 +277,14 @@ export default function QuibarAssistant({
                   disabled={disabled}
                   onClick={() => onQuickReply(chip)}
                 >
-                  {chip.kind === 'confirm_stop' && <Check size={16} aria-hidden="true" />}
-                  {chip.kind === 'confirm_route' && <Navigation size={15} aria-hidden="true" />}
+                  {chip.kind === 'confirm_stop' && <Check size={17} aria-hidden="true" />}
+                  {chip.kind === 'confirm_route' && <Navigation size={16} aria-hidden="true" />}
                   <span>{chip.label}</span>
                 </button>
               ))}
             </div>
           )}
-
-          <form
-            className="quibar-dock-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSend();
-            }}
-          >
-            <label className="sr-only" htmlFor="quibar-dock-input">
-              Pregúntale a Quíbar
-            </label>
-            <input
-              id="quibar-dock-input"
-              inputMode="none"
-              maxLength={250}
-              value={input}
-              onFocus={onFocusKeyboard}
-              onChange={(e) => onInputChange(e.target.value)}
-              placeholder="Ej: Quiero acampar por Huequecura…"
-            />
-            <button
-              type="submit"
-              aria-label="Enviar pregunta a Quíbar"
-              disabled={thinking || !input.trim() || !ready || disabled}
-            >
-              <Send size={18} />
-            </button>
-          </form>
-        </section>
+        </>
       )}
     </div>
   );

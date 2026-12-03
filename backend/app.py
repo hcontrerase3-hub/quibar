@@ -341,6 +341,7 @@ async def converse_with_model(
                 "Santa Bárbara–Huequecura–Ralco–Quilaco. Habla en español cercano, cálido y breve (máximo 45 palabras), "
                 "sin frases burocráticas como 'catálogo aprobado'. "
                 "Usa SOLO lugares de lugares_disponibles; jamás inventes nombres, direcciones, precios, horarios ni contactos. "
+                "Relaciona la intención del visitante con category, offerings y summary (por ejemplo: aventuras → Turismo aventura/aire libre; relajo o descanso → spa, tinajas, masajes, Relajo y bienestar). "
                 "Salvo que el visitante pida explícitamente otro sector o comuna, prefiere SIEMPRE los lugares con menor distancia_km_aprox "
                 "(los más cercanos al tótem o al camino hacia destino_actual). "
                 "Si el visitante saluda, pregunta cómo estás, quién eres, agradece o pide algo que no existe en lugares_disponibles, "

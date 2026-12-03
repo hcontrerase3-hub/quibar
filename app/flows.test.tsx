@@ -7,7 +7,7 @@ import { BusinessLocation } from "./business-detail";
 import { routeUrl } from "./map-types";
 import { asBusiness } from "./data";
 
-vi.mock("./territory-map", () => ({ default: ({ view, resetKey, spotlight, previewRoute }: { view: string; resetKey: number; spotlight?: { key: string } | null; previewRoute?: { candidate_stop_key: string } | null }) => <div aria-label="Mapa del circuito" data-view={view} data-reset-key={resetKey} data-spotlight={spotlight?.key ?? ""} data-preview-stop={previewRoute?.candidate_stop_key ?? ""} /> }));
+vi.mock("./territory-map", () => ({ default: ({ view, resetKey, spotlight, highlighted, previewRoute }: { view: string; resetKey: number; spotlight?: { key: string } | null; highlighted?: string[]; previewRoute?: { candidate_stop_key: string } | null }) => <div aria-label="Mapa del circuito" data-view={view} data-reset-key={resetKey} data-spotlight={spotlight?.key ?? ""} data-highlighted={(highlighted ?? []).join(",")} data-preview-stop={previewRoute?.candidate_stop_key ?? ""} /> }));
 vi.mock("leaflet", () => ({ default: {
   map: () => { const map = { setView: () => map, setMinZoom: () => map, setMaxZoom: () => map, invalidateSize: () => {}, remove: () => {} }; return map; },
   circleMarker: () => ({ addTo: () => {} }),
@@ -402,4 +402,109 @@ test("la ficha muestra dirección, contacto y código QR de WhatsApp cuando exis
   expect(screen.getByText("+56971772060")).toBeTruthy();
   expect(screen.getByText("Ruta Q61 km 51.5, Santa Bárbara")).toBeTruthy();
   expect(screen.getByTitle("Abrir WhatsApp de Cabañas Rapa")).toBeTruthy();
+});
+
+test("al elegir una ruta con Quíbar minimizado se abre la conversación con la sugerencia de camino", async () => {
+  const stop = { ...place, key: "interest:mirador-camino", id: "mirador-camino", kind: "interest", name: "Mirador del Río", category: "Mirador" };
+  vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit = {}) => {
+    const body = options.body ? JSON.parse(String(options.body)) : {};
+    if (url.endsWith("/places")) return response({ ...catalog, places: [place, stop] });
+    if (url.endsWith("/routes")) return response({ ...route, stops: body.stops?.length ? [stop] : [] });
+    if (url.endsWith("/suggestions")) return response({ suggestions: body.stops?.length ? [] : [{ place: stop, extra_duration_s: 180, stop_order: [stop.key] }], text: "Sugerencia en el camino", narration_id: "s-1" });
+    if (url.endsWith("/narration")) return response({ text: "Sugerencia en el camino", narration_id: "s-1", mode: "basico" });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  await screen.findByLabelText("Mapa del circuito");
+  expect(screen.queryByRole("region", { name: "Conversación interactiva con Quíbar" })).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Ver ficha de Ficha aprobada" }));
+  await userEvent.click(screen.getByRole("button", { name: /Cómo llegar/ }));
+
+  const dock = await screen.findByRole("region", { name: "Conversación interactiva con Quíbar" });
+  expect(within(dock).getByText(/De camino tienes muy cerca «Mirador del Río»/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Sumar «Mirador del Río»/ })).toBeTruthy();
+});
+
+test("activar una ruta limpia las alternativas destacadas y permite cambiar entre a pie y en vehículo", async () => {
+  const alt = { ...place, id: "alt-1", key: "business:alt-1", name: "Alternativa del Lago" };
+  const routeCalls: Array<{ destination: string; profile: string; stops: string[] }> = [];
+  vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit = {}) => {
+    const body = options.body ? JSON.parse(String(options.body)) : {};
+    if (url.endsWith("/places")) return response({ ...catalog, places: [place, alt] });
+    if (url.endsWith("/chat")) {
+      return response({
+        reply: "Tienes Ficha aprobada y Alternativa del Lago.",
+        matches: [{ id: place.key, name: place.name, category: place.category, commune: place.commune }],
+        mode: "basico",
+        elapsed_ms: 10,
+        steps: [{ text: "Tienes Ficha aprobada y Alternativa del Lago.", focus_place_key: place.key, highlight_keys: [place.key, alt.key], action: "focus_place", mood: "pointing" }],
+        quick_replies: [{ label: `Ir directo a ${place.name}`, kind: "confirm_route", place_key: place.key }],
+        journey: { destination_key: place.key, stops: [], profile: "walking", suggested_keys: [], rejected_keys: [] },
+      });
+    }
+    if (url.endsWith("/routes")) {
+      routeCalls.push(body);
+      return response({ ...route, profile: body.profile ?? "walking" });
+    }
+    if (url.endsWith("/suggestions")) return response({ suggestions: [], text: "Ruta lista", narration_id: "r-1" });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  const map = await screen.findByLabelText("Mapa del circuito");
+  await userEvent.click(screen.getByRole("button", { name: "Abrir asistente virtual Quíbar" }));
+  fireEvent.change(screen.getByLabelText("Pregúntale a Quíbar", { selector: "#quibar-dock-input" }), { target: { value: "quiero comer" } });
+  fireEvent.click(screen.getByRole("button", { name: "Enviar pregunta a Quíbar" }));
+  await screen.findByText(/Tienes Ficha aprobada/);
+  expect(map.getAttribute("data-highlighted")).toBe(`${place.key},${alt.key}`);
+
+  await userEvent.click(screen.getByRole("button", { name: `Ir directo a ${place.name}` }));
+  const trip = await screen.findByRole("region", { name: "Tu recorrido" });
+  expect(map.getAttribute("data-highlighted")).toBe("");
+  expect(map.getAttribute("data-spotlight")).toBe("");
+  expect(routeCalls[0].profile).toBe("walking");
+
+  const drivingBtn = within(trip).getByRole("button", { name: "En vehículo" });
+  await userEvent.click(drivingBtn);
+  await waitFor(() => expect(routeCalls).toHaveLength(2));
+  expect(routeCalls[1].profile).toBe("driving");
+  const updatedTrip = await screen.findByRole("region", { name: "Tu recorrido" });
+  expect(within(updatedTrip).getByRole("button", { name: "En vehículo" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("si falla añadir una parada por camino inaccesible, se conserva la ruta activa y se informa el error", async () => {
+  const destination = { ...place, id: "pizzeria-1", key: "business:pizzeria-1", name: "Pizzería Amiga" };
+  const unreachable = { ...place, id: "rapa-1", key: "business:rapa-1", name: "Cabañas Rapa" };
+  vi.stubGlobal("fetch", vi.fn((url: string, options: RequestInit = {}) => {
+    const body = options.body ? JSON.parse(String(options.body)) : {};
+    if (url.endsWith("/places")) return response({ ...catalog, places: [destination, unreachable] });
+    if (url.endsWith("/routes")) {
+      if (body.stops?.includes(unreachable.key)) {
+        return response({ detail: "No se encontró un camino apto a menos de 100 metros de alguno de los puntos." }, 422);
+      }
+      return response({ ...route, destination, stops: [] });
+    }
+    if (url.endsWith("/suggestions")) return response({ suggestions: [], text: "Ruta lista", narration_id: "r-ok" });
+    return response({ ok: true });
+  }));
+
+  render(<Home />);
+  await screen.findByLabelText("Mapa del circuito");
+  await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
+  await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Pizzería Amiga/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Cómo llegar/ }));
+  await screen.findByRole("region", { name: "Tu recorrido" });
+
+  await userEvent.click(screen.getByRole("tab", { name: /Lugares/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Todos los lugares/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Cabañas Rapa/ }));
+  await userEvent.click(screen.getByRole("button", { name: /Añadir como parada/ }));
+
+  expect(await screen.findByText(/No se encontró un camino apto a menos de 100 metros/)).toBeTruthy();
+  const trip = screen.getByRole("region", { name: "Tu recorrido" });
+  expect(within(trip).getByText("Pizzería Amiga")).toBeTruthy();
+  expect(screen.queryByText("Sin ruta activa")).toBeNull();
 });
