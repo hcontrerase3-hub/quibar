@@ -172,3 +172,71 @@ class RouteAcceptance(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()['mode'], 'ia_local')
             self.assertIn('Recorrido de demostración: incluye lugares ficticios.', response.json()['text'])
+
+    def test_suggestions_progressively_prioritize_missing_categories(self):
+        # Crea un destino de Alojamiento y varias paradas a lo largo del camino en distintas categorías.
+        from .db import session
+        from .models import Comercio, Comuna, Rubro
+        from sqlalchemy import select
+        with session() as db:
+            comuna = db.scalar(select(Comuna).where(Comuna.nombre == 'Santa Bárbara'))
+            rubros = {r.nombre: r.id for r in db.scalars(select(Rubro))}
+            db.add_all([
+                Comercio(
+                    public_id='prog-aloj', nombre_fantasia='Cabaña Destino', id_rubro=rubros['Alojamiento'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Alojamiento',
+                    descripcion='Alojamiento', ofertas=['Cabañas'], horario_atencion='09:00-20:00',
+                    keywords='alojamiento', visual='stay', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.88, longitud=-71.62, location_source='Test', location_verified=True,
+                ),
+                Comercio(
+                    public_id='prog-gastro-1', nombre_fantasia='Restaurante Uno', id_rubro=rubros['Gastronomía'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Comida 1',
+                    descripcion='Comida 1', ofertas=['Almuerzos'], horario_atencion='12:00-20:00',
+                    keywords='comida', visual='food', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.775, longitud=-71.820, location_source='Test', location_verified=True,
+                ),
+                Comercio(
+                    public_id='prog-gastro-2', nombre_fantasia='Restaurante Dos', id_rubro=rubros['Gastronomía'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Comida 2',
+                    descripcion='Comida 2', ofertas=['Almuerzos'], horario_atencion='12:00-20:00',
+                    keywords='comida', visual='food', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.776, longitud=-71.819, location_source='Test', location_verified=True,
+                ),
+                Comercio(
+                    public_id='prog-art', nombre_fantasia='Taller Artesanal', id_rubro=rubros['Artesanía'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Artesanía',
+                    descripcion='Artesanía', ofertas=['Artesanía'], horario_atencion='10:00-18:00',
+                    keywords='artesania', visual='craft', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.777, longitud=-71.818, location_source='Test', location_verified=True,
+                ),
+                Comercio(
+                    public_id='prog-com', nombre_fantasia='Emporio Local', id_rubro=rubros['Comercio'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Comercio',
+                    descripcion='Comercio', ofertas=['Tienda'], horario_atencion='09:00-19:00',
+                    keywords='comercio', visual='shop', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.778, longitud=-71.817, location_source='Test', location_verified=True,
+                ),
+                Comercio(
+                    public_id='prog-tur', nombre_fantasia='Paseo Aventura', id_rubro=rubros['Turismo'],
+                    id_comuna=comuna.id, sector='Huequecura', direccion_texto='Ruta Q61', resumen='Turismo',
+                    descripcion='Turismo', ofertas=['Turismo'], horario_atencion='09:00-18:00',
+                    keywords='turismo', visual='outdoors', estado_moderacion='Aprobado', demo=False,
+                    latitud=-37.779, longitud=-71.816, location_source='Test', location_verified=True,
+                ),
+            ])
+            db.commit()
+
+        with patch('backend.routes.road_route', side_effect=self.engine):
+            # Con Alojamiento + Gastronomía ya en la ruta, debe priorizar las categorías faltantes (Artesanía, Comercio, Turismo/Cultura) y no otro Restaurante.
+            resp = self.client.post('/api/quibar/routes/suggestions', json={
+                'destination': 'business:prog-aloj',
+                'profile': 'walking',
+                'stops': ['business:prog-gastro-1'],
+            })
+            self.assertEqual(resp.status_code, 200, resp.text)
+            cats = [item['place']['category'] for item in resp.json()['suggestions']]
+            self.assertEqual(len(cats), 3)
+            self.assertNotIn('Alojamiento', cats)
+            self.assertNotIn('Gastronomía', cats)
+            self.assertEqual(len(set(cats)), 3)

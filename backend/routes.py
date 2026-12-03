@@ -241,17 +241,35 @@ def recommend(data):
     base = road_route([origin, *targets], data.profile)
     if len(data.stops) >= 3:
         return base, targets[-1], []
-    dest_category = targets[-1].get('category')
+    route_categories = {t.get('category') for t in targets if t.get('category')}
     candidates = []
     for key, place in places.items():
         if key in [data.destination, *data.stops]:
             continue
-        if dest_category == 'Alojamiento' and place.get('category') == 'Alojamiento':
+        if 'Alojamiento' in route_categories and place.get('category') == 'Alojamiento':
             continue
         distance, position = along(place, base['geometry']['coordinates'])
         if distance <= (600 if data.profile == 'walking' else 2500):
             candidates.append((distance, position, key, place))
-    candidates.sort(key=lambda p: (p[0], p[2]))
+    # Prioriza categorías aún ausentes en la ruta (Alojamiento, Gastronomía, Artesanía, Comercio, Turismo...)
+    # y diversifica por categoría antes de evaluar con Valhalla.
+    candidates.sort(key=lambda p: (p[3].get('category') in route_categories, p[0], p[2]))
+    to_evaluate, per_cat = [], {}
+    for cand in candidates:
+        cat = cand[3].get('category') or ''
+        if per_cat.get(cat, 0) < 3:
+            to_evaluate.append(cand)
+            per_cat[cat] = per_cat.get(cat, 0) + 1
+        if len(to_evaluate) == 12:
+            break
+    if len(to_evaluate) < 12:
+        seen_keys = {c[2] for c in to_evaluate}
+        for cand in candidates:
+            if cand[2] not in seen_keys:
+                to_evaluate.append(cand)
+                seen_keys.add(cand[2])
+            if len(to_evaluate) == 12:
+                break
     limit = float(os.environ.get('QUIBAR_WALK_DETOUR_MIN' if data.profile == 'walking' else 'QUIBAR_DRIVE_DETOUR_MIN', '5' if data.profile == 'walking' else '15')) * 60
 
     def evaluate(candidate):
@@ -267,14 +285,23 @@ def recommend(data):
             pass
         return None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        options = [p for p in pool.map(evaluate, candidates[:10]) if p]
-    options.sort(key=lambda p: (p['place'].get('category') == dest_category, p['extra_duration_s'], p['position'], p['place']['key']))
+        options = [p for p in pool.map(evaluate, to_evaluate) if p]
+    options.sort(key=lambda p: (p['place'].get('category') in route_categories, p['extra_duration_s'], p['position'], p['place']['key']))
     selected, categories = [], set()
+    # 1) Primero una opción por cada categoría faltante en la ruta.
     for option in options:
-        if option['place']['category'] not in categories:
-            selected.append(option); categories.add(option['place']['category'])
+        cat = option['place']['category']
+        if cat not in route_categories and cat not in categories:
+            selected.append(option); categories.add(cat)
         if len(selected) == 3:
             break
+    # 2) Luego otras categorías distintas (aunque ya estén presentes) o más opciones de categorías faltantes.
+    for option in options:
+        if len(selected) == 3:
+            break
+        cat = option['place']['category']
+        if option not in selected and (cat not in route_categories or cat not in categories):
+            selected.append(option); categories.add(cat)
     for option in options:
         if len(selected) == 3:
             break
@@ -398,8 +425,12 @@ def plan_chat_journey(
             data = RouteRequest(destination=destination_key, profile=effective_profile, stops=active_stops)
             base, destination, options = recommend(data)
             options = [opt for opt in options if opt['place']['key'] not in excluded]
-        # En la conversación, Quíbar prioriza la parada con menor desvío real.
-        options.sort(key=lambda opt: (opt['extra_duration_s'], opt['position']))
+        # En la conversación, Quíbar prioriza categorías aún ausentes en la ruta y luego menor desvío real.
+        all_places = {p['key']: p for p in public_places() if p['located']}
+        route_categories = {destination.get('category')} | {
+            all_places[k].get('category') for k in active_stops if k in all_places
+        }
+        options.sort(key=lambda opt: (opt['place'].get('category') in route_categories, opt['extra_duration_s'], opt['position']))
         # Si hay una sugerencia destacada, prepara también su vista previa si es posible.
         enriched = []
         for idx, opt in enumerate(options[:3]):
