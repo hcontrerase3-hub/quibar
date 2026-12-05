@@ -103,18 +103,28 @@
 @media(max-width:960px){
   .quibar-dock{width:min(538px,calc(100vw - 360px))}
 }
-@media(max-width:750px){
-  .quibar-stage{bottom:54px;left:10px;right:10px;gap:8px}
-  .quibar-stage.is-expanded{flex-direction:column;align-items:stretch}
-  .quibar-stage.is-keyboard-open{transform:translateY(-220px);z-index:610}
-  .quibar-stage.is-keyboard-open .quibar-dock{max-height:275px}
-  .quibar-mascot-col{max-width:155px}
-  .quibar-character img{width:92px;height:110px}
+@media (max-width: 750px), (max-width: 1200px) and (orientation: portrait) {
+  .quibar-stage,.explore-layout:has(.explore-panel.is-open) .quibar-stage{bottom:60px;left:12px;right:12px;gap:8px}
+  .quibar-stage.is-compact,.explore-layout:has(.explore-panel.is-open) .quibar-stage.is-compact{left:calc(var(--map-control-size) + 28px)}
+  .quibar-stage.is-compact .quibar-bubble{display:none}
+  .quibar-stage .quibar-character{
+    flex-direction:row;gap:4px;min-height:var(--map-control-size);padding:0 10px 0 4px;
+    background:var(--colbun-grad-btn);border-radius:999px;box-shadow:var(--colbun-btn-shadow)
+  }
+  .quibar-character img{width:36px;height:40px}
+  .quibar-character .quibar-cta,.quibar-character:hover .quibar-cta{
+    padding:0;background:none;box-shadow:none;transform:none
+  }
+  .quibar-stage.is-expanded{flex-direction:column;align-items:stretch;right:72px}
   .quibar-stage.is-expanded .quibar-mascot-col{display:none}
-  .quibar-dock{width:100%;max-height:400px;padding:14px}
-  .quibar-dock-log{min-height:110px;max-height:240px}
+  .quibar-dock{width:min(100%,538px);padding:14px}
+  .quibar-dock-log{min-height:0}
   .quibar-chips{flex-direction:row;flex-wrap:wrap;flex:none;max-width:none}
-  .quibar-bubble{font-size:11.5px}
+}
+@media (max-width: 750px) {
+  .quibar-stage.is-expanded{right:12px}
+  .quibar-stage.is-keyboard-open{transform:translateY(-190px);z-index:610}
+  .quibar-stage.is-keyboard-open .quibar-dock{max-height:250px}
 }
 @media(prefers-reduced-motion:reduce){
   .quibar-character .quibar-motion{display:none}

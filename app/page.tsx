@@ -47,6 +47,13 @@ export default function Home(){
 
   useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const restart=()=>{clearTimeout(timer);timer=setTimeout(()=>reset('TIMEOUT_INACTIVIDAD'),60000);};for(const type of ['pointerdown','keydown','input','touchstart'])window.addEventListener(type,restart);restart();return()=>{clearTimeout(timer);for(const type of ['pointerdown','keydown','input','touchstart'])window.removeEventListener(type,restart);};},[reset]);
 
+  function filterSector(value: string) {
+    clearMapHighlights();
+    setSector(value);
+    setKeyboard(null);
+    if (value !== 'Todos') track('FILTRO_SECTOR', undefined, {panel:'map_hud'});
+  }
+
   function selectPlace(place:Place){clearStepTimers();clearMapHighlights();setSelectedKey(place.key);setPanelOpen(true);setPanelTab('places');setKeyboard(null);setVoiceError('');track('CLICK_FICHA',place.kind==='business'?place.id:undefined,{placeKey:place.key,panel:'places'});}
 
   async function json<T>(path:string,body:unknown,signal:AbortSignal):Promise<T>{const response=await fetch('/api/quibar'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,cache:'no-store'});if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(typeof data.detail==='string'?data.detail:'No pudimos completar la solicitud. Vuelve a intentar.');}return response.json();}
@@ -167,28 +174,33 @@ export default function Home(){
 
           <div className="map-hud-top">
             <div className="map-toolbar">
-              <label className="map-search">
+              <div className="map-search">
                 <Search size={20}/>
-                <span className="sr-only">Buscar lugares</span>
-                <input inputMode="none" maxLength={150} aria-label="Buscar lugares" value={query} onChange={e=>{clearMapHighlights();setQuery(e.target.value);}} onFocus={()=>setKeyboard('search')} placeholder="Busca un lugar o algo que hacer…"/>
+                <input inputMode="none" maxLength={150} aria-label="Buscar lugares" value={query} onChange={e=>{clearMapHighlights();setQuery(e.target.value);}} onFocus={()=>setKeyboard('search')} placeholder="Buscar lugares"/>
                 {query&&<button aria-label="Borrar búsqueda" onClick={()=>setQuery('')}><X size={18}/></button>}
-              </label>
-              <button className="list-toggle" aria-pressed={panelOpen&&panelTab==='places'} onClick={()=>{if(!panelOpen||panelTab!=='places'){setList(true);setPanelOpen(true);setPanelTab('places');}else setPanelOpen(false);}}>
-                <List size={19}/><span>Lugares</span>
-              </button>
-              <button className="map-overview" onClick={()=>{setMapView('circuit');setResetKey(n=>n+1);}}>
-                <Compass size={18}/><span>Ver circuito</span>
-              </button>
-              <button className="map-center" aria-label="Centrar mapa" onClick={()=>{setMapView('nearby');setResetKey(n=>n+1);}}>
-                <LocateFixed size={18}/><span>Centrar mapa</span>
-              </button>
+              </div>
+              <div className="map-side-controls">
+                <button className="list-toggle" aria-label="Lugares" aria-pressed={panelOpen&&panelTab==='places'} onClick={()=>{if(!panelOpen||panelTab!=='places'){setList(true);setPanelOpen(true);setPanelTab('places');}else setPanelOpen(false);}}>
+                  <List size={19}/><span>Lugares</span>
+                </button>
+                <button className="map-overview" aria-label="Ver circuito" onClick={()=>{setMapView('circuit');setResetKey(n=>n+1);}}>
+                  <Compass size={18}/><span>Ver circuito</span>
+                </button>
+                <button className="map-center" aria-label="Centrar mapa" onClick={()=>{setMapView('nearby');setResetKey(n=>n+1);}}>
+                  <LocateFixed size={18}/><span>Centrar mapa</span>
+                </button>
+              </div>
               {!panelOpen&&<button className="panel-reopen" aria-label="Abrir panel de exploración" onClick={()=>setPanelOpen(true)}>
                 <PanelRightOpen size={18}/><span>Explorar</span>
               </button>}
             </div>
             <div className="sector-tabs" aria-label="Filtrar por sector">
-              {['Todos',...sectors].map(s=><button key={s} aria-label={s==='Todos'?'Todo el circuito':s} aria-pressed={s===sector} onClick={()=>{clearMapHighlights();setSector(s);setKeyboard(null);if(s!=='Todos')track('FILTRO_SECTOR',undefined,{panel:'map_hud'});}}>{s==='Todos'?<><span className="sector-long">Todo el circuito</span><span className="sector-short">Todos</span></>:s}</button>)}
+              {['Todos',...sectors].map(s=><button key={s} aria-label={s==='Todos'?'Todo el circuito':s} aria-pressed={s===sector} onClick={()=>filterSector(s)}>{s==='Todos'?'Todo el circuito':s}</button>)}
             </div>
+            <select className="sector-select" aria-label="Localidades" value={sector} onChange={e=>filterSector(e.target.value)}>
+              <option value="Todos">Todo el circuito</option>
+              {sectors.map(s=><option value={s} key={s}>{s}</option>)}
+            </select>
           </div>
 
           <WeatherCard/>
