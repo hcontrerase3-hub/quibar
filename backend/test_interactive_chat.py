@@ -475,6 +475,84 @@ class InteractiveChatAcceptance(unittest.TestCase):
             self.assertEqual(data["journey"]["destination_key"], "business:restaurante-del-camino")
             self.assertIn("business:complejo-el-maiten", data["journey"]["rejected_keys"])
 
+    def test_everyday_needs_map_to_approved_places_with_empathetic_replies(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   side_effect=httpx.ConnectError("Ollama apagado")):
+            sleepy = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "tengo sueño"})
+            self.assertEqual(sleepy.status_code, 200)
+            sleepy_data = sleepy.json()
+            self.assertTrue(sleepy_data["matches"])
+            self.assertEqual(sleepy_data["matches"][0]["category"], "Alojamiento")
+            self.assertIn("alojarte", sleepy_data["reply"])
+            self.assertNotIn("todavía no tengo registrado", sleepy_data["reply"])
+
+            hungry = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "tengo hambre"})
+            self.assertEqual(hungry.status_code, 200)
+            hungry_data = hungry.json()
+            self.assertTrue(hungry_data["matches"])
+            self.assertEqual(hungry_data["matches"][0]["category"], "Gastronomía")
+            self.assertIn("comer", hungry_data["reply"])
+
+            thirsty = self.client.post("/api/quibar/chat", json={"scope": "circuit", "query": "tengo sed"})
+            self.assertEqual(thirsty.status_code, 200)
+            thirsty_data = thirsty.json()
+            self.assertTrue(thirsty_data["matches"])
+            self.assertEqual(thirsty_data["matches"][0]["category"], "Gastronomía")
+
+    def test_off_topic_queries_reply_in_explorer_persona_without_breaking_unknown_places(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   side_effect=httpx.ConnectError("Ollama apagado")):
+            coding = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "dame el codigo para hacer una calculadora simple en python",
+            })
+            self.assertEqual(coding.status_code, 200)
+            coding_data = coding.json()
+            self.assertEqual(coding_data["matches"], [])
+            self.assertIn("zorro explorador", coding_data["reply"])
+            self.assertIn("no sé programar", coding_data["reply"])
+            self.assertEqual(coding_data["steps"][0]["mood"], "happy")
+            self.assertTrue(coding_data["quick_replies"])
+
+            general = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "resuelve esta ecuacion matematica",
+            })
+            self.assertEqual(general.status_code, 200)
+            general_data = general.json()
+            self.assertEqual(general_data["matches"], [])
+            self.assertIn("zorro explorador", general_data["reply"])
+
+            # Un lugar/comida legítima que no existe sigue usando el fallback honesto
+            unknown_food = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "quiero sushi",
+            })
+            self.assertEqual(unknown_food.status_code, 200)
+            self.assertEqual(unknown_food.json()["matches"], [])
+            self.assertIn("todavía no tengo registrado", unknown_food.json()["reply"])
+
+    def test_llm_off_topic_chat_passes_validation_in_ia_local_mode(self):
+        with patch("backend.routes.road_route", side_effect=_fake_road_route), \
+             patch("backend.app.converse_with_model", new_callable=AsyncMock,
+                   return_value={
+                       "action": "chat",
+                       "destination_id": None,
+                       "stop_id": None,
+                       "reply": "Soy un zorro explorador, ¡no sé programar! Pero puedo ayudarte a buscar dónde comer, alojarte o algún paseo cercano.",
+                   }):
+            res = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "dame el codigo para hacer una calculadora simple en python",
+            })
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["mode"], "ia_local")
+            self.assertEqual(data["matches"], [])
+            self.assertIn("no sé programar", data["reply"])
+
 
 if __name__ == "__main__":
     unittest.main()

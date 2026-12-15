@@ -5,10 +5,10 @@ import re
 import unicodedata
 
 CATEGORIES = [
-    ("Alojamiento", r"aloj|dorm|caban|camp|acamp|carpa|hosped|estad|hostal|hotel|refug|glamping|domo"),
-    ("Gastronomía", r"comer|comida|almorz|almuerz|cena|restaur|cafe|desayun|pastel|once|hambre|hamburgues|burger|sandwich|complet|empanad|asado|parrill|pizza|picad|helad|cervez|panader|cordero|quincho"),
+    ("Alojamiento", r"aloj|dorm|caban|camp|acamp|carpa|hosped|estad|hostal|hotel|refug|glamping|domo|sueno|cansad|agotad|trasnoch|pasar la noche"),
+    ("Gastronomía", r"comer|comida|almorz|almuerz|cena|restaur|cafe|desayun|pastel|once|hambre|hambrient|hamburgues|burger|sandwich|complet|empanad|asado|parrill|pizza|picad|helad|cervez|panader|cordero|quincho|\bsed\b|sedient|picote|tomar algo"),
     ("Artesanía", r"artesan|regalo|tejid|recuerdo|souvenir|ceramica|lana"),
-    ("Turismo", r"pase|tour|turis|sender|camin|trek|excurs|aventur|mirador|lago|embalse|playa|rafting|kayak|canopy|cabalgat|cascad|lagun|bosque|parque"),
+    ("Turismo", r"pase|tour|turis|sender|camin|trek|excurs|aventur|mirador|lago|embalse|playa|rafting|kayak|canopy|cabalgat|cascad|lagun|bosque|parque|aburrid|entret"),
     ("Comercio", r"tienda|compr|almacen|abarrot|mercad|minimarket|supermercad"),
 ]
 SECTORS = [
@@ -42,7 +42,11 @@ STOP = {"quiero", "busco", "busca", "buscar", "buscame", "buscando", "para", "al
         "conozco", "conoce", "conocemos", "conocido", "conocida", "fuimos", "estuve", "estuvimos", "visto",
         "descarta", "descartar", "saca", "sacar", "quita", "quitar", "cambia",
         "distinto", "distinta", "diferente", "diferentes", "alternativa", "alternativas",
-        "alojamientos", "hospedajes", "cercanos", "cercanas", "demas", "pero", "porque", "tampoco"}
+        "alojamientos", "hospedajes", "cercanos", "cercanas", "demas", "pero", "porque", "tampoco",
+        "sueno", "cansado", "cansada", "agotado", "agotada", "trasnochado", "trasnochada",
+        "hambre", "hambriento", "hambrienta", "sediento", "sedienta",
+        "aburrido", "aburrida", "entretenerme", "entretenernos",
+        "muero", "estoy", "siento", "ganas"}
 TOKEN_ALIASES = {
     # Alojamiento
     "acampar": ("acamp", "camp", "carpa"),
@@ -373,6 +377,41 @@ def social_intent_of(query: str) -> str | None:
         return "thanks"
     if SOCIAL_HELP.search(q) and not category_of(q) and not sector_of(q):
         return "help"
+    return None
+
+
+NEED_CUES = [
+    ("sleep", re.compile(r"\b(sueno|cansad[oa]s?|agotad[oa]s?|trasnochad[oa]s?|dormir|pasar la noche)\b")),
+    ("hunger", re.compile(r"\b(hambre|hambrient[oa]s?|picoteo|picotear)\b")),
+    ("thirst", re.compile(r"\b(sed|sedient[oa]s?|tomar algo)\b")),
+    ("bored", re.compile(r"\b(aburrid[oa]s?|entretener\w*|sin panorama)\b")),
+]
+
+OFF_TOPIC_CODING = re.compile(
+    r"\b(python|javascript|typescript|java|c\+\+|html|css|sql|codigo|programar|programacion|"
+    r"script|algoritmo|calculadora|compilar|debug|react|docker|linux|excel|formula|github|json)\b"
+)
+OFF_TOPIC_GENERAL = re.compile(
+    r"\b(ecuacion|derivada|integral|resuelve|calcula|traduce|traduccion|ensayo|"
+    r"poema|chiste|horoscopo|bitcoin|criptomoneda|presidente|politica|tarea escolar|matematicas?)\b"
+)
+
+
+def need_cue_of(query: str) -> str | None:
+    """Identifica estados cotidianos del visitante para responder con empatía en modo básico."""
+    q = normalize(query)
+    return next((cue for cue, pattern in NEED_CUES if pattern.search(q)), None)
+
+
+def off_topic_intent_of(query: str) -> str | None:
+    """Detecta consultas ajenas al circuito turístico cuando no hay rubro ni lugar pedido."""
+    q = normalize(query)
+    if NAMED.search(q) or category_of(q) or sector_of(q):
+        return None
+    if OFF_TOPIC_CODING.search(q):
+        return "coding"
+    if OFF_TOPIC_GENERAL.search(q):
+        return "general_offtopic"
     return None
 
 

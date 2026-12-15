@@ -21,7 +21,9 @@ from .rag import (
     intent_of,
     is_proximity_refinement,
     is_stop_refinement,
+    need_cue_of,
     normalize,
+    off_topic_intent_of,
     retrieve,
     retrieve_with_fallback,
     route_distance_km,
@@ -341,11 +343,17 @@ async def converse_with_model(
                 "Santa Bárbara–Huequecura–Ralco–Quilaco. Habla en español cercano, cálido y breve (máximo 45 palabras), "
                 "sin frases burocráticas como 'catálogo aprobado'. "
                 "Usa SOLO lugares de lugares_disponibles; jamás inventes nombres, direcciones, precios, horarios ni contactos. "
-                "Relaciona la intención del visitante con category, offerings y summary (por ejemplo: aventuras → Turismo aventura/aire libre; relajo o descanso → spa, tinajas, masajes, Relajo y bienestar). "
+                "Relaciona la intención o estado cotidiano del visitante con category, offerings y summary "
+                "(por ejemplo: tengo sueño o estoy cansado → Alojamiento; tengo hambre o sed → Gastronomía; estoy aburrido → Turismo/paseos; "
+                "aventuras → Turismo aventura/aire libre; relajo o descanso → spa, tinajas, masajes, Relajo y bienestar). "
                 "Salvo que el visitante pida explícitamente otro sector o comuna, prefiere SIEMPRE los lugares con menor distancia_km_aprox "
                 "(los más cercanos al tótem o al camino hacia destino_actual). "
-                "Si el visitante saluda, pregunta cómo estás, quién eres, agradece o pide algo que no existe en lugares_disponibles, "
-                "responde con calidez usando action='chat' y destination_id=null, stop_id=null. "
+                "Si el visitante saluda, pregunta cómo estás, quién eres o agradece, responde con calidez usando action='chat' y destination_id=null, stop_id=null. "
+                "Si pide algo ajeno al turismo o al circuito (como programar, código, tareas, matemáticas o temas generales), "
+                "responde con simpatía en personaje de zorro explorador usando action='chat', destination_id=null, stop_id=null "
+                "(por ejemplo: 'Soy un zorro explorador, ¡no sé programar! Pero puedo ayudarte a buscar dónde comer, alojarte o algún paseo cercano'), "
+                "sin usar números ni mencionar negocios específicos. "
+                "Si pide un lugar o comida que no existe en lugares_disponibles, dilo con honestidad usando action='chat' y destination_id=null, stop_id=null. "
                 "Si pide un destino o actividad que sí existe (aunque esté en otro sector del circuito, acláralo con honestidad), "
                 "usa action='recommend_destination', elige su ID en destination_id y menciona su nombre exacto en reply. "
                 "Si ya existe destino_actual y el visitante pide comer, tomar algo, algo más cercano o cambiar una parada de camino, "
@@ -800,12 +808,16 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
                     fallback_reason="NINGUNA",
                 )
         llm_fallback_reason = "VALIDACION_RECHAZADA"
-    except httpx.TimeoutException:
+        logging.warning("Quíbar circuito usó modo básico por validación rechazada (action=%s)", action)
+    except httpx.TimeoutException as error:
         llm_fallback_reason = "TIMEOUT_MODELO"
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+        logging.warning("Quíbar circuito usó modo básico por timeout de Ollama (%s): %s", type(error).__name__, error)
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
         llm_fallback_reason = "VALIDACION_RECHAZADA"
-    except httpx.HTTPError:
+        logging.warning("Quíbar circuito usó modo básico por respuesta inválida (%s): %s", type(error).__name__, error)
+    except httpx.HTTPError as error:
         llm_fallback_reason = "ERROR_CONEXION"
+        logging.warning("Quíbar circuito usó modo básico porque Ollama no respondió (%s): %s", type(error).__name__, error)
 
     # 2. Respaldo offline amable (misma personalidad de Quíbar, 100% determinista)
     social = social_intent_of(request.query)
@@ -883,19 +895,37 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
     )
     intent = intent_of(request.query)
     if not candidates:
-        reply = (
-            "Mmm, recorrí todo el mapa pero todavía no tengo registrado un lugar así en el circuito. "
-            "¿Quieres que busquemos dónde comer, acampar o algún paseo cercano?"
-        )
+        off_topic = off_topic_intent_of(request.query)
+        if off_topic == "coding":
+            reply = (
+                "Soy un zorro explorador, ¡no sé programar! Pero puedo ayudarte a buscar algo que te interese "
+                "por el circuito, como dónde comer, alojarte o algún paseo cercano."
+            )
+            step_mood: Literal["idle", "presenting", "pointing", "happy"] = "happy"
+            metric_intent = "off_topic"
+        elif off_topic == "general_offtopic":
+            reply = (
+                "¡Uy, eso se escapa de mis senderos! Soy un zorro explorador del circuito, así que puedo ayudarte "
+                "a buscar dónde comer, alojarte, comprar artesanía o descubrir algún paseo cercano."
+            )
+            step_mood = "happy"
+            metric_intent = "off_topic"
+        else:
+            reply = (
+                "Mmm, recorrí todo el mapa pero todavía no tengo registrado un lugar así en el circuito. "
+                "¿Quieres que busquemos dónde comer, acampar o algún paseo cercano?"
+            )
+            step_mood = "idle"
+            metric_intent = intent
         record_chat_metric(start, mode="basico", session_key=request.session_key, scope="circuit",
-                           intent=intent, candidates_count=0, matches_count=0,
+                           intent=metric_intent, candidates_count=0, matches_count=0,
                            query_chars=len(request.query), fallback_reason="SIN_COINCIDENCIAS")
         return ChatResponse(
             reply=reply,
             matches=[],
             mode="basico",
             elapsed_ms=int((time.monotonic() - start) * 1000),
-            steps=[AssistantStep(text=reply, action="info", mood="idle")],
+            steps=[AssistantStep(text=reply, action="info", mood=step_mood)],
             quick_replies=starter_chips,
             journey=journey,
         )
@@ -916,8 +946,16 @@ async def _handle_circuit_chat(request: ChatRequest, start: float) -> ChatRespon
             f"pero en {_place_location_label(primary)} tienes «{primary['name']}»{_demo_suffix(primary)}.{alt_suffix}"
         )
     else:
+        need_cue = need_cue_of(request.query)
+        need_leads = {
+            "sleep": "¡Se nota que toca descansar! Aquí tienes un lugar para alojarte:",
+            "hunger": "¡Vamos a recargar energías! Aquí tienes un buen lugar para comer:",
+            "thirst": "¡Qué bien viene refrescarse! Puedes pasar por",
+            "bored": "¡Eso lo arreglamos rápido! Para salir a explorar tienes",
+        }
+        lead = need_leads.get(need_cue or "", "¡Qué buen plan! Tienes")
         dest_text = (
-            f"¡Qué buen plan! Tienes «{primary['name']}» en {_place_location_label(primary)}{_demo_suffix(primary)}.{alt_suffix} "
+            f"{lead} «{primary['name']}» en {_place_location_label(primary)}{_demo_suffix(primary)}.{alt_suffix} "
             "¡Mira dónde queda en el mapa!"
         )
 
