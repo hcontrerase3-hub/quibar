@@ -553,6 +553,61 @@ class InteractiveChatAcceptance(unittest.TestCase):
             self.assertEqual(data["matches"], [])
             self.assertIn("no sé programar", data["reply"])
 
+    def test_openrouter_provider_routes_to_gpt_6_luna_and_falls_back_cleanly(self):
+        captured = []
+
+        def openrouter_transport(request: httpx.Request) -> httpx.Response:
+            captured.append((str(request.url), dict(request.headers), request.content.decode()))
+            return httpx.Response(200, json={
+                "choices": [{
+                    "message": {
+                        "content": (
+                            '{"action":"chat","destination_id":null,"stop_id":null,'
+                            '"reply":"Soy un zorro explorador, ¡no sé programar! Pero puedo ayudarte a explorar el circuito."}'
+                        )
+                    }
+                }]
+            })
+
+        real_async_client = httpx.AsyncClient
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test-key"}, clear=False), \
+             patch("backend.app.httpx.AsyncClient", side_effect=lambda **kwargs: real_async_client(
+                 transport=httpx.MockTransport(openrouter_transport), **kwargs)):
+            health = self.client.get("/api/quibar/health")
+            self.assertEqual(health.status_code, 200)
+            self.assertEqual(health.json()["model"], "openai/gpt-6-luna")
+
+            res = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "dame el codigo de una calculadora en python",
+            })
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertEqual(data["mode"], "ia_local")
+            self.assertIn("no sé programar", data["reply"])
+
+        self.assertEqual(len(captured), 1)
+        url, headers, body = captured[0]
+        payload = __import__("json").loads(body)
+        self.assertEqual(url, "https://openrouter.ai/api/v1/chat/completions")
+        self.assertEqual(headers.get("authorization"), "Bearer sk-or-test-key")
+        self.assertEqual(payload["model"], "openai/gpt-6-luna")
+        self.assertEqual(payload["response_format"]["type"], "json_schema")
+
+        def openrouter_down(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(503, text="upstream down")
+
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "sk-or-test-key"}, clear=False), \
+             patch("backend.app.httpx.AsyncClient", side_effect=lambda **kwargs: real_async_client(
+                 transport=httpx.MockTransport(openrouter_down), **kwargs)):
+            fallback = self.client.post("/api/quibar/chat", json={
+                "scope": "circuit",
+                "query": "tengo sueño",
+            })
+            self.assertEqual(fallback.status_code, 200)
+            self.assertEqual(fallback.json()["mode"], "basico")
+            self.assertTrue(fallback.json()["matches"])
+
 
 if __name__ == "__main__":
     unittest.main()
