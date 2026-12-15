@@ -1,0 +1,10 @@
+[Unit]
+Description=Ejecución cada 60 segundos de la sonda de salud Quibar
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

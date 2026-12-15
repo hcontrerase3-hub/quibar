@@ -1,0 +1,9 @@
+[Unit]
+Description=Sonda local de salud Quibar (verificación HTTP y auto-recuperación)
+After=quibar-compose.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/quibar/ops/kiosk/watchdog.sh
+Environment=QUIBAR_WATCHDOG_RESTART_BROWSER=1
+TimeoutStartSec=30

@@ -18,6 +18,10 @@ const record = { id: "sample", name: "Ficha aprobada", category: "Gastronomía" 
   offerings: ["Café"], hours: "09:00–18:00", keywords: "café", visual: "coffee", status: "Aprobado" as const,
   demo: true, latitude: null, longitude: null, whatsapp: "", featured: false, photos: [], legal_name: "", tax_id: "" };
 const response = (data: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }));
+function renderKioskMap() {
+  render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: /Explorar el mapa/ }));
+}
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const place = { ...record, commune: "Santa Bárbara", sector: "Huequecura", key: "business:sample", kind: "business", located: true, demo: false, latitude: -37.74, longitude: -71.89 };
@@ -25,18 +29,28 @@ const station = { name: "Tótem sintético", configured: true, latitude: -37.67,
 const catalog = { places: [place], sectors: ["Santa Bárbara", "Huequecura", "Ralco"], bounds: [-72.2,-38.05,-71.35,-37.55], station };
 const route = { geometry: { type: "LineString", coordinates: [[-72.02,-37.67],[-71.89,-37.74]] }, distance_m: 1500, duration_s: 1200, maneuvers:[{instruction:"Sigue el camino de prueba",distance_m:1500,duration_s:1200}],origin:station,destination:place,stops:[],profile:"walking",text:"Recorrido sintético para la prueba",narration_id:"test-narration",notice:"Estimación sin tráfico." };
 
-test("el mapa es la pantalla inicial y la API caída no publica copias estáticas", async () => {
+test("el screensaver de bienvenida abre el mapa y la API caída no publica copias estáticas", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response({ detail: "No disponible" }, 503)));
   render(<Home />);
+  expect(screen.getByRole("dialog", { name: /Hola! Soy Quíbar/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Explorar el mapa/ }));
+  expect(screen.queryByRole("dialog", { name: /Hola! Soy Quíbar/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   await screen.findByText(/El catálogo local no está disponible/);
-  expect(screen.queryByRole("button", { name: /Explorar comercios/ })).toBeNull();
   expect(screen.queryAllByRole("button", { name: /Ver ficha de/ })).toHaveLength(0);
+});
+
+test("el botón Pregúntale a Quíbar del screensaver abre directamente el asistente", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => response(catalog)));
+  render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: /Pregúntale a Quíbar/ }));
+  expect(screen.queryByRole("dialog", { name: /Hola! Soy Quíbar/ })).toBeNull();
+  expect(await screen.findByRole("region", { name: "Conversación interactiva con Quíbar" })).toBeTruthy();
 });
 
 test("solo se abren fichas aprobadas del circuito y las no ubicadas no ofrecen ruta", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response({ ...catalog, places:[{...place, located:false,latitude:null,longitude:null},{...place,key:"hidden",name:"Ficha suspendida",status:"Suspendido"}] })));
-  render(<Home />);
+  renderKioskMap();
   fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   await userEvent.click(await screen.findByRole("button", {name:"Ver ficha de Ficha aprobada"}));
   expect(screen.queryByText("Ficha suspendida")).toBeNull();
@@ -55,7 +69,7 @@ test("las paradas se sugieren automáticamente y solo se añaden al confirmar", 
     if(url.endsWith("/routes"))return response({...route,stops:body.stops.length?[other]:[]});
     return response({ok:true});
   }));
-  render(<Home />);fireEvent.click(screen.getByRole("button",{name:"Lugares"}));await userEvent.click(await screen.findByRole("button",{name:"Ver ficha de Ficha aprobada"}));
+  renderKioskMap();fireEvent.click(screen.getByRole("button",{name:"Lugares"}));await userEvent.click(await screen.findByRole("button",{name:"Ver ficha de Ficha aprobada"}));
   await userEvent.click(screen.getByRole("button",{name:/Cómo llegar/}));
   const add=await screen.findByRole("button",{name:/Añadir parada/});
   expect(calls.filter(c=>c.url.endsWith("/routes"))).toHaveLength(1);
@@ -82,7 +96,7 @@ test.each(["business", "interest"] as const)("un lugar ficticio de tipo %s permi
     if (url.endsWith("/routes")) return response(demoRoute);
     return response({ ok: true });
   }));
-  render(<Home />);
+  renderKioskMap();
   fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   fireEvent.click(await screen.findByRole("button", { name: "Ver ficha de Ficha aprobada" }));
   expect(screen.getByText(kind === "business" ? "Ubicación de demostración · negocio ficticio" : "Ubicación de demostración · lugar ficticio")).toBeTruthy();
@@ -104,7 +118,7 @@ test("un recorrido a un destino real identifica las paradas ficticias selecciona
     if (url.endsWith("/routes")) return response({ ...route, stops: body.stops.length ? [stop] : [] });
     return response({ ok: true });
   }));
-  render(<Home />);
+  renderKioskMap();
   fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   fireEvent.click(await screen.findByRole("button", { name: "Ver ficha de Ficha aprobada" }));
   fireEvent.click(screen.getByRole("button", { name: "Cómo llegar" }));
@@ -219,35 +233,39 @@ test("los QR de ruta y WhatsApp se muestran por separado y registran visualizaci
 });
 
 
-test("el tótem restablece búsqueda y filtros después de sesenta segundos", () => {
+test("el tótem restablece búsqueda y filtros después de sesenta segundos y vuelve al screensaver", () => {
   vi.useFakeTimers();vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
-  render(<Home />);
+  renderKioskMap();
   fireEvent.click(screen.getByRole("button", { name: "Ver circuito" }));
   expect(screen.getByLabelText("Mapa del circuito").getAttribute("data-view")).toBe("circuit");
   fireEvent.change(screen.getByRole("textbox",{name:"Buscar lugares"}),{target:{value:"prueba"}});
   fireEvent.click(screen.getByRole("button",{name:"Ralco"}));
   act(()=>{vi.advanceTimersByTime(60001);});
+  expect(screen.getByRole("dialog", { name: /Hola! Soy Quíbar/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Explorar el mapa/ }));
   expect((screen.getByRole("textbox",{name:"Buscar lugares"}) as HTMLInputElement).value).toBe("");
   expect(screen.getByRole("button",{name:"Todo el circuito"}).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByLabelText("Mapa del circuito").getAttribute("data-view")).toBe("nearby");
 });
 
-test("ver circuito muestra toda la zona y volver al inicio recupera la vista del tótem", async () => {
+test("ver circuito muestra toda la zona y volver al inicio recupera la vista del tótem y el screensaver", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response(catalog)));
-  render(<Home />);
+  renderKioskMap();
   const map = await screen.findByLabelText("Mapa del circuito");
   expect(map.getAttribute("data-view")).toBe("nearby");
   fireEvent.click(screen.getByRole("button", { name: "Ver circuito" }));
   expect(map.getAttribute("data-view")).toBe("circuit");
   const previous = map.getAttribute("data-reset-key");
   fireEvent.click(screen.getByRole("button", { name: "Volver al inicio" }));
+  expect(screen.getByRole("dialog", { name: /Hola! Soy Quíbar/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Explorar el mapa/ }));
   expect(map.getAttribute("data-view")).toBe("nearby");
   expect(map.getAttribute("data-reset-key")).not.toBe(previous);
 });
 
 test("centrar mapa recupera el encuadre inicial sin borrar filtros ni búsqueda", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response(catalog)));
-  render(<Home />);
+  renderKioskMap();
   const map = await screen.findByLabelText("Mapa del circuito");
   fireEvent.change(screen.getByRole("textbox", { name: "Buscar lugares" }), { target: { value: "café" } });
   fireEvent.click(screen.getByRole("button", { name: "Ralco" }));
@@ -263,7 +281,7 @@ test("centrar mapa recupera el encuadre inicial sin borrar filtros ni búsqueda"
 
 test("las pestañas del panel vinculan tabpanel y permiten navegar con flechas", async () => {
   vi.stubGlobal("fetch", vi.fn(() => response(catalog)));
-  render(<Home />);
+  renderKioskMap();
   fireEvent.click(screen.getByRole("button", { name: "Lugares" }));
   const placesTab = await screen.findByRole("tab", { name: "Lugares" });
   const routeTab = screen.getByRole("tab", { name: "Ruta" });
@@ -322,7 +340,7 @@ test("el asistente flotante de Quíbar colapsa el panel, guía el mapa en dos tu
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   const map = await screen.findByLabelText("Mapa del circuito");
   await userEvent.click(screen.getByRole("button", { name: "Abrir asistente virtual Quíbar" }));
   expect(screen.getByRole("region", { name: "Conversación interactiva con Quíbar" })).toBeTruthy();
@@ -361,7 +379,7 @@ test("hacer clic en otro lugar conserva la ruta activa y permite añadirlo como 
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   await screen.findByLabelText("Mapa del circuito");
   await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
   await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Camping Destino/ }));
@@ -395,7 +413,7 @@ test("la ficha muestra dirección, contacto y código QR de WhatsApp cuando exis
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   await screen.findByLabelText("Mapa del circuito");
   await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
   await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Cabañas Rapa/ }));
@@ -415,7 +433,7 @@ test("al elegir una ruta con Quíbar minimizado se abre la conversación con la 
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   await screen.findByLabelText("Mapa del circuito");
   expect(screen.queryByRole("region", { name: "Conversación interactiva con Quíbar" })).toBeNull();
 
@@ -453,7 +471,7 @@ test("activar una ruta limpia las alternativas destacadas y permite cambiar entr
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   const map = await screen.findByLabelText("Mapa del circuito");
   await userEvent.click(screen.getByRole("button", { name: "Abrir asistente virtual Quíbar" }));
   fireEvent.change(screen.getByLabelText("Pregúntale a Quíbar", { selector: "#quibar-dock-input" }), { target: { value: "quiero comer" } });
@@ -491,7 +509,7 @@ test("si falla añadir una parada por camino inaccesible, se conserva la ruta ac
     return response({ ok: true });
   }));
 
-  render(<Home />);
+  renderKioskMap();
   await screen.findByLabelText("Mapa del circuito");
   await userEvent.click(screen.getByRole("button", { name: "Abrir panel de exploración" }));
   await userEvent.click(screen.getByRole("button", { name: /Ver ficha de Pizzería Amiga/ }));

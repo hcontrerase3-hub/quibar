@@ -43,6 +43,11 @@ if [[ ! -f /opt/quibar/.quibar/production.env ]]; then
   install -m 600 /opt/quibar/docker.env.example /opt/quibar/.quibar/production.env
 fi
 install -m 644 /opt/quibar/ops/systemd/quibar-compose.service /etc/systemd/system/quibar-compose.service
+install -m 644 /opt/quibar/ops/systemd/quibar-backup.service /etc/systemd/system/quibar-backup.service
+install -m 644 /opt/quibar/ops/systemd/quibar-backup.timer /etc/systemd/system/quibar-backup.timer
+install -m 644 /opt/quibar/ops/systemd/quibar-watchdog.service /etc/systemd/system/quibar-watchdog.service
+install -m 644 /opt/quibar/ops/systemd/quibar-watchdog.timer /etc/systemd/system/quibar-watchdog.timer
+chmod 755 /opt/quibar/ops/kiosk/backup-daily.sh /opt/quibar/ops/kiosk/watchdog.sh
 if [[ "$kiosk" == 1 ]]; then
   getent passwd quibar-kiosk >/dev/null || useradd --create-home --shell /bin/bash quibar-kiosk
   install -d -m 755 /home/quibar-kiosk/.config/openbox /etc/lightdm/lightdm.conf.d /etc/X11/xorg.conf.d /etc/systemd/user
@@ -60,6 +65,7 @@ if [[ "$kiosk" == 1 ]]; then
 fi
 systemctl daemon-reload
 systemctl enable quibar-compose.service
+systemctl enable --now quibar-backup.timer quibar-watchdog.timer
 systemctl restart quibar-compose.service
 echo "Crea el administrador: sudo /opt/quibar/quibar admin"
 echo "Revisa la descarga: sudo /opt/quibar/quibar logs model-init"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, MapPin, Minimize2, Navigation, Send, Sparkles, Square, Volume2 } from 'lucide-react';
+import { ArrowRight, Check, MapPin, Minimize2, Navigation, Send, Sparkles, Square, Volume2, X } from 'lucide-react';
 import type { AssistantMood, Place, QuickReply } from './map-types';
 import './quibar-assistant.css';
 
@@ -30,9 +30,6 @@ function buildStarterChips(places: Place[]): QuickReply[] {
   }
   if (places.some((p) => p.category === 'Gastronomía')) {
     chips.push({ label: '¿Dónde comer?', kind: 'prompt', query: 'Quiero comer algo rico' });
-  }
-  if (places.some((p) => p.category === 'Turismo' || p.kind === 'interest')) {
-    chips.push({ label: 'Paseos y miradores', kind: 'prompt', query: 'Busco un paseo o mirador' });
   }
   if (!chips.length) {
     chips.push(
@@ -146,7 +143,7 @@ export default function QuibarAssistant({
               aria-label="Ocultar saludo de Quíbar"
               onClick={() => setDismissed(true)}
             >
-              ×
+              <X size={16} aria-hidden="true" />
             </button>
             <p role="status">{compactMessage}</p>
           </div>
@@ -249,10 +246,14 @@ export default function QuibarAssistant({
               </label>
               <input
                 id="quibar-dock-input"
-                inputMode="none"
+                inputMode={typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 750px)').matches ? 'text' : 'none'}
                 maxLength={250}
                 value={input}
-                onFocus={onFocusKeyboard}
+                onFocus={() => {
+                  if (!(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 750px)').matches)) {
+                    onFocusKeyboard();
+                  }
+                }}
                 onChange={(e) => onInputChange(e.target.value)}
                 placeholder="Ej: Quiero acampar por Huequecura…"
               />

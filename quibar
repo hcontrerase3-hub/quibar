@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 usage() {
-  echo 'Uso: ./quibar [--dev] iniciar|desarrollar|detener|logs|probar|admin|respaldo|importar-mapa|preparar-rutas|importar-datos [argumentos]'
+  echo 'Uso: ./quibar [--dev] iniciar|desarrollar|detener|logs|probar|admin|respaldo|restaurar|importar-mapa|preparar-rutas|importar-datos [argumentos]'
 }
 [[ $# -gt 0 ]] || { usage; exit 0; }
 dev=0
@@ -10,7 +10,7 @@ if [[ "$1" == --dev ]]; then dev=1; shift; fi
 action="${1:-}"
 [[ $# -gt 0 ]] && shift
 [[ "$action" != desarrollar ]] || { dev=1; action=iniciar; }
-case "$action" in iniciar|detener|logs|probar|admin|respaldo|importar-mapa|preparar-rutas|importar-datos) ;; *) usage; exit 1 ;; esac
+case "$action" in iniciar|detener|logs|probar|admin|respaldo|restaurar|importar-mapa|preparar-rutas|importar-datos) ;; *) usage; exit 1 ;; esac
 command -v docker >/dev/null || { echo 'Instala Docker Desktop o Docker Engine con Compose.' >&2; exit 1; }
 docker compose version >/dev/null
 docker info >/dev/null 2>&1 || { echo 'Inicia Docker y comprueba el acceso al motor.' >&2; exit 1; }
@@ -94,6 +94,15 @@ case "$action" in
     # noclobber prevents an accidental overwrite; partial archives are reported.
     (set -o noclobber; compose run --rm -T --no-deps tools python -m backend.container_ops backup > "$destination")
     echo "Respaldo: $destination (guarda también $config por separado)" ;;
+  restaurar)
+    [[ $# == 1 && -f "$1" ]] || { echo 'Indica un archivo de respaldo .tar.gz existente' >&2; exit 1; }
+    archive_path="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+    running=$(compose ps --status running --services app maintenance routing)
+    restart_after_restore() { if [[ -n "$running" ]]; then while IFS= read -r service; do compose start "$service"; done <<< "$running"; fi; }
+    trap 'restart_after_restore; cleanup' EXIT
+    compose stop app maintenance routing
+    compose run --rm --no-deps --user 0:0 -v "$archive_path:/import/backup.tar.gz:ro" tools python -m backend.container_ops restore /import/backup.tar.gz
+    echo 'Restauración completada. Verifica salud con ./quibar logs app' ;;
   importar-mapa)
     [[ $# -ge 1 && -f "$1" ]] || { echo 'Indica un archivo MBTiles existente' >&2; exit 1; }
     map_path="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"

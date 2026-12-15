@@ -11,7 +11,11 @@ from .db import ROOT
 def install_roads(source, replace=False):
     source = Path(source).resolve()
     target = Path(os.environ.get('QUIBAR_ROUTING_DIR', str(ROOT / 'data/routing'))).resolve()
-    if not source.is_file() or b'OSMHeader' not in source.open('rb').read(256):
+    if not source.is_file():
+        raise ValueError('Se requiere una extracción OpenStreetMap .osm.pbf válida del circuito y sus conexiones')
+    with source.open('rb') as handle:
+        header = handle.read(256)
+    if b'OSMHeader' not in header:
         raise ValueError('Se requiere una extracción OpenStreetMap .osm.pbf válida del circuito y sus conexiones')
     if target in source.parents:
         raise ValueError('El origen debe estar fuera del directorio de datos viales')

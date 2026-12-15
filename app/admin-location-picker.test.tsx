@@ -132,8 +132,60 @@ test("el panel guarda el punto elegido, exige revisión y limpia el mapa al camb
   expect((screen.getByLabelText("Ubicación verificada para el mapa") as HTMLInputElement).checked).toBe(false);
   const oldMap = leaflet.map.mock.results[0].value;
   fireEvent.click(screen.getByRole("button", { name: /Otra tienda/ }));
+  await screen.findByText(/Tienes cambios sin guardar/);
+  fireEvent.click(screen.getByRole("button", { name: "Descartar y continuar" }));
   await waitFor(() => expect(leaflet.map).toHaveBeenCalledTimes(2));
   expect(oldMap.remove).toHaveBeenCalled();
   expect((screen.getByLabelText("Latitud") as HTMLInputElement).value).toBe("");
   expect(leaflet.marker).toHaveBeenCalledTimes(1);
+});
+
+test("protege cambios sin guardar, exige confirmación al eliminar logotipo y permite limpiar filtros vacíos", async () => {
+  const business = {
+    id: "first", name: "Café Cordillera", category: "Gastronomía", commune: "Santa Bárbara", sector: "Santa Bárbara",
+    area: "Calle Principal 12", summary: "Café artesanal local", description: "Café y pastelería casera", offerings: ["Café"],
+    hours: "09:00–18:00", keywords: "", visual: "coffee", status: "Aprobado", latitude: -37.7, longitude: -71.8,
+    location_source: "Verificado en terreno", location_verified: true, whatsapp: "+56912345678", legal_name: "", tax_id: "",
+    demo: false, featured: false, logo_url: "/media/logos/cafe.webp" as string | null, photos: [],
+  };
+  let current = business;
+  const fetchMock = vi.fn((url: string, options: RequestInit = {}) => {
+    if (url.endsWith("/map")) return response(info);
+    if (url.endsWith("/session")) return response({ id: 1, name: "Admin", role: "Administrador", csrf: "test-csrf" });
+    if (url.endsWith("/lookups")) return response({ communes: ["Santa Bárbara"], categories: ["Gastronomía"] });
+    if (url.endsWith("/metrics")) return response([]);
+    if (url.endsWith("/logo") && options.method === "DELETE") {
+      current = { ...current, logo_url: null };
+      return response(current);
+    }
+    return response([current]);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Admin />);
+  await screen.findByRole("button", { name: /Café Cordillera/ });
+
+  // Empty search filter + recovery
+  fireEvent.change(screen.getByLabelText("Buscar fichas"), { target: { value: "inexistente" } });
+  expect(screen.getByText(/Ninguna ficha coincide/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+  expect(screen.getByRole("button", { name: /Café Cordillera/ })).toBeTruthy();
+
+  // Open business and trigger dirty state
+  fireEvent.click(screen.getByRole("button", { name: /Café Cordillera/ }));
+  await screen.findByDisplayValue("Café Cordillera");
+  fireEvent.change(screen.getByLabelText("Resumen"), { target: { value: "Café artesanal editado" } });
+  expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
+
+  // Attempting to switch tab while dirty shows inline guard and allows staying
+  fireEvent.click(screen.getByRole("button", { name: "Uso del tótem" }));
+  expect(screen.getByText(/Tienes cambios sin guardar/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+  expect(screen.getByDisplayValue("Café artesanal editado")).toBeTruthy();
+
+  // Two-step inline delete confirmation for logo
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar logotipo" }));
+  expect(fetchMock.mock.calls.some(([u, o]) => String(u).endsWith("/logo") && o?.method === "DELETE")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar eliminación" }));
+  await screen.findByText(/Logotipo eliminado/);
+  expect(fetchMock.mock.calls.some(([u, o]) => String(u).endsWith("/logo") && o?.method === "DELETE")).toBe(true);
 });

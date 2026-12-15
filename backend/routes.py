@@ -246,7 +246,7 @@ def recommend(data):
     for key, place in places.items():
         if key in [data.destination, *data.stops]:
             continue
-        if 'Alojamiento' in route_categories and place.get('category') == 'Alojamiento':
+        if place.get('category') in ('Alojamiento', 'Gastronomía') and place.get('category') in route_categories:
             continue
         distance, position = along(place, base['geometry']['coordinates'])
         if distance <= (600 if data.profile == 'walking' else 2500):

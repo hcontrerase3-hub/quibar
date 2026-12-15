@@ -479,8 +479,6 @@ def _starter_quick_replies(rows: list[dict]) -> list[QuickReply]:
         chips.append(QuickReply(label="¿Dónde acampar?", kind="prompt", query="¿Dónde puedo acampar?"))
     if any(r["category"] == "Gastronomía" for r in rows):
         chips.append(QuickReply(label="¿Dónde comer?", kind="prompt", query="Quiero comer algo rico"))
-    if any(r["category"] == "Turismo" or r.get("kind") == "interest" for r in rows):
-        chips.append(QuickReply(label="Paseos y miradores", kind="prompt", query="Busco un paseo o mirador"))
     if not chips:
         chips.append(QuickReply(label="¿Qué hay para descubrir?", kind="prompt", query="¿Qué puedo hacer hoy?"))
     return chips[:3]
@@ -501,11 +499,9 @@ def _build_destination_response(
     intent: str,
     alternatives: list[dict] | None = None,
 ) -> ChatResponse:
-    top_stop = plan["suggestions"][0] if (plan and plan["suggestions"]) else None
-    stop_key = top_stop["place"]["key"] if top_stop else None
     extra_alts = [
         alt for alt in (alternatives or [])
-        if alt["id"] != primary["id"] and alt["id"] != stop_key
+        if alt["id"] != primary["id"]
     ][:3]
     steps = [
         AssistantStep(
@@ -520,36 +516,6 @@ def _build_destination_response(
     quick_replies: list[QuickReply] = []
     preview: RoutePreview | None = None
     suggested_keys: list[str] = []
-
-    if top_stop:
-        stop_place = top_stop["place"]
-        extra_min = max(1, round(top_stop["extra_duration_s"] / 60))
-        suggested_keys = [stop_place["key"]]
-        matches_rows.append(stop_place)
-        preview = RoutePreview(**top_stop["preview"]) if top_stop.get("preview") else None
-        stop_text = _conversational_stop_text(stop_place, extra_min)
-        steps.append(
-            AssistantStep(
-                text=stop_text,
-                focus_place_key=stop_place["key"],
-                highlight_keys=[primary["id"], stop_place["key"], *(alt["id"] for alt in extra_alts)],
-                action="suggest_stop",
-                mood="presenting",
-            )
-        )
-        quick_replies.extend([
-            QuickReply(
-                label=f"Añadir parada: {stop_place['name']} (+{extra_min} min)",
-                kind="confirm_stop",
-                place_key=stop_place["key"],
-                stop_order=top_stop["stop_order"],
-            ),
-            QuickReply(label="Prefiero otra comida", kind="prompt", query="Prefiero otra opción para comer"),
-        ])
-    else:
-        quick_replies.append(
-            QuickReply(label="¿Dónde comer de camino?", kind="prompt", query="¿Algún lugar para comer de camino?")
-        )
 
     if primary.get("located"):
         quick_replies.append(

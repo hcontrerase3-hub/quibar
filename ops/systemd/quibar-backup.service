@@ -1,0 +1,10 @@
+[Unit]
+Description=Respaldo diario consistente de Quibar (SQLite WAL, medios y mapas)
+After=quibar-compose.service docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/quibar
+ExecStart=/opt/quibar/ops/kiosk/backup-daily.sh
+UMask=0077
+TimeoutStartSec=900

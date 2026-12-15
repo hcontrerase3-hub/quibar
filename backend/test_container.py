@@ -104,3 +104,72 @@ class ContainerData(unittest.TestCase):
                 install_roads(source)
             install_roads(source, replace=True)
             self.assertEqual(len(list(self.state.glob('routing.previous-*'))), 1)
+
+    def test_restore_replaces_state_creates_pre_restore_and_clears_wal(self):
+        from .db import initialize
+        initialize()
+        with closing(sqlite3.connect(self.state / 'quibar.sqlite3')) as db:
+            db.execute('CREATE TABLE marker (value TEXT)')
+            db.execute("INSERT INTO marker VALUES ('estado-respaldado')")
+            db.commit()
+        (self.state / 'media').mkdir(exist_ok=True)
+        (self.state / 'media/photo.webp').write_bytes(b'original-photo')
+        (self.state / 'map.mbtiles').write_bytes(b'original-map')
+        archive = self.root / 'backup.tar.gz'
+        container_ops.backup(archive)
+
+        # Mutate live state and create stale WAL file
+        with closing(sqlite3.connect(self.state / 'quibar.sqlite3')) as db:
+            db.execute("UPDATE marker SET value='estado-posterior'")
+            db.commit()
+        (self.state / 'media/photo.webp').write_bytes(b'mutated-photo')
+        (self.state / 'quibar.sqlite3-wal').write_bytes(b'stale-wal')
+
+        container_ops.restore_backup(archive)
+
+        with closing(sqlite3.connect(self.state / 'quibar.sqlite3')) as db:
+            self.assertEqual(db.execute('SELECT value FROM marker').fetchone()[0], 'estado-respaldado')
+            self.assertEqual(db.execute('PRAGMA quick_check').fetchone()[0], 'ok')
+        self.assertEqual((self.state / 'media/photo.webp').read_bytes(), b'original-photo')
+        self.assertEqual((self.state / 'map.mbtiles').read_bytes(), b'original-map')
+        self.assertEqual(len(list(self.state.glob('pre-restore-*.tar.gz'))), 1)
+
+    def test_restore_rejects_unsafe_or_corrupt_archive_without_touching_state(self):
+        from .db import initialize
+        initialize()
+        with closing(sqlite3.connect(self.state / 'quibar.sqlite3')) as db:
+            db.execute('CREATE TABLE guard (value TEXT)')
+            db.execute("INSERT INTO guard VALUES ('intacto')")
+            db.commit()
+
+        # 1) Path traversal member
+        traversal = self.root / 'traversal.tar.gz'
+        with tarfile.open(traversal, 'w:gz') as tar:
+            payload = self.root / 'evil.txt'
+            payload.write_bytes(b'evil')
+            tar.add(payload, arcname='../evil.txt')
+        with self.assertRaises(ValueError):
+            container_ops.restore_backup(traversal)
+
+        # 2) Symlink member
+        symlink_tar = self.root / 'symlink.tar.gz'
+        with tarfile.open(symlink_tar, 'w:gz') as tar:
+            info = tarfile.TarInfo('media/link')
+            info.type = tarfile.SYMTYPE
+            info.linkname = '/etc/passwd'
+            tar.addfile(info)
+        with self.assertRaises(ValueError):
+            container_ops.restore_backup(symlink_tar)
+
+        # 3) Corrupt sqlite inside archive
+        corrupt = self.root / 'corrupt.tar.gz'
+        bad_db = self.root / 'bad.sqlite3'
+        bad_db.write_bytes(b'not-a-valid-sqlite-db')
+        with tarfile.open(corrupt, 'w:gz') as tar:
+            tar.add(bad_db, arcname='quibar.sqlite3')
+        with self.assertRaises((sqlite3.DatabaseError, ValueError)):
+            container_ops.restore_backup(corrupt)
+
+        # Live DB remains intact
+        with closing(sqlite3.connect(self.state / 'quibar.sqlite3')) as db:
+            self.assertEqual(db.execute('SELECT value FROM guard').fetchone()[0], 'intacto')

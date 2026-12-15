@@ -8,13 +8,13 @@ if ($arguments.Count -gt 0 -and $arguments[0] -eq '--dev') {
     $arguments = @($arguments | Select-Object -Skip 1)
 }
 if ($arguments.Count -eq 0) {
-    Write-Host 'Uso: quibar.cmd [--dev] iniciar|desarrollar|detener|logs|probar|admin|respaldo|importar-mapa|preparar-rutas|importar-datos [argumentos]'
+    Write-Host 'Uso: quibar.cmd [--dev] iniciar|desarrollar|detener|logs|probar|admin|respaldo|restaurar|importar-mapa|preparar-rutas|importar-datos [argumentos]'
     exit 0
 }
 $action = $arguments[0]
 $rest = @($arguments | Select-Object -Skip 1)
 if ($action -eq 'desarrollar') { $dev = $true; $action = 'iniciar' }
-if ($action -notin @('iniciar','detener','logs','probar','admin','respaldo','importar-mapa','preparar-rutas','importar-datos')) {
+if ($action -notin @('iniciar','detener','logs','probar','admin','respaldo','restaurar','importar-mapa','preparar-rutas','importar-datos')) {
     throw 'Accion desconocida'
 }
 function Invoke-Docker {
@@ -99,6 +99,19 @@ switch ($action) {
             Write-Host "Respaldo: $destination. Guarda tambien $config por separado."
         } finally {
             & docker rm $container *> $null
+            foreach ($service in $running) { DC start $service }
+        }
+    }
+    restaurar {
+        if ($rest.Count -ne 1 -or -not (Test-Path -PathType Leaf $rest[0])) { throw 'Indica un archivo de respaldo .tar.gz existente' }
+        $source = (Resolve-Path $rest[0]).Path
+        $running = @(& docker @compose ps --status running --services app maintenance routing)
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar los servicios' }
+        try {
+            DC stop app maintenance routing
+            DC run --rm --no-deps --user 0:0 -v "${source}:/import/backup.tar.gz:ro" tools python -m backend.container_ops restore /import/backup.tar.gz
+            Write-Host 'Restauracion completada.'
+        } finally {
             foreach ($service in $running) { DC start $service }
         }
     }

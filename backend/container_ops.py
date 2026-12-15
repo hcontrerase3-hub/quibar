@@ -97,6 +97,85 @@ def import_data(source):
     print('Datos importados; respaldo previo a migrar: /state/pre-migration.tar.gz')
 
 
+ALLOWED_BACKUP_ENTRIES = frozenset({'quibar.sqlite3', 'media', 'map.mbtiles', 'routing'})
+
+
+def _safe_extract_backup(archive_path: Path, staging: Path) -> None:
+    """Extrae solo entradas permitidas en staging, rechazando symlinks y path traversal."""
+    staging_resolved = staging.resolve()
+    with tarfile.open(archive_path, 'r:gz') as archive:
+        members = archive.getmembers()
+        if not members:
+            raise ValueError('El respaldo está vacío')
+        for member in members:
+            if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                raise ValueError(f'Entrada no permitida en el respaldo: {member.name}')
+            rel = Path(member.name)
+            if rel.is_absolute() or '..' in rel.parts or not rel.parts:
+                raise ValueError(f'Ruta inválida en el respaldo: {member.name}')
+            if rel.parts[0] not in ALLOWED_BACKUP_ENTRIES:
+                raise ValueError(f'Elemento no reconocido en el respaldo: {member.name}')
+            dest = (staging / rel).resolve()
+            if staging_resolved not in dest.parents and dest != staging_resolved:
+                raise ValueError(f'Ruta fuera de staging: {member.name}')
+        archive.extractall(staging, members=members, filter='data')
+
+
+def _backup_existing_state(stamp: str) -> Path | None:
+    existing = [name for name in ALLOWED_BACKUP_ENTRIES if (STATE / name).exists()]
+    if not existing:
+        return None
+    safety = STATE / f'pre-restore-{stamp}.tar.gz'
+    with tarfile.open(safety, 'w:gz') as archive:
+        for name in existing:
+            archive.add(STATE / name, arcname=name)
+    safety.chmod(0o600)
+    return safety
+
+
+def restore_backup(source) -> Path | None:
+    """Restaura un respaldo .tar.gz verificado en /state creando copia previa de seguridad."""
+    archive_path = Path(source).resolve()
+    if not archive_path.is_file():
+        raise ValueError('El archivo de respaldo no existe')
+    stamp = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
+    with tempfile.TemporaryDirectory(dir=STATE, prefix='.restore-') as directory:
+        staging = Path(directory)
+        _safe_extract_backup(archive_path, staging)
+        restored_db = staging / 'quibar.sqlite3'
+        if not restored_db.is_file():
+            raise ValueError('El respaldo no contiene quibar.sqlite3')
+        verified_db = staging / 'quibar.verified.sqlite3'
+        snapshot(restored_db, verified_db)
+        verified_db.replace(restored_db)
+        if os.geteuid() == 0:
+            for item in [staging, *staging.rglob('*')]:
+                os.chown(item, 10001, 10001)
+        safety = _backup_existing_state(stamp)
+        for wal_suffix in ('quibar.sqlite3-wal', 'quibar.sqlite3-shm'):
+            (STATE / wal_suffix).unlink(missing_ok=True)
+        for name in ALLOWED_BACKUP_ENTRIES:
+            target = STATE / name
+            candidate = staging / name
+            if not candidate.exists():
+                continue
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.exists():
+                target.unlink()
+            candidate.rename(target)
+    if os.geteuid() == 0:
+        os.setgroups([10001])
+        os.setgid(10001)
+        os.setuid(10001)
+    initialize()
+    msg = f'Respaldo restaurado desde {archive_path.name}'
+    if safety:
+        msg += f'; respaldo previo guardado en {safety}'
+    print(msg)
+    return safety
+
+
 def model():
     url = os.environ.get('OLLAMA_URL', 'http://ollama:11434')
     name = os.environ.get('QUIBAR_MODEL', 'qwen3:14b-q4_K_M')
@@ -130,7 +209,7 @@ def model():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['serve', 'develop', 'health', 'maintenance', 'model', 'backup', 'import'])
+    parser.add_argument('action', choices=['serve', 'develop', 'health', 'maintenance', 'model', 'backup', 'import', 'restore'])
     parser.add_argument('source', nargs='?')
     args = parser.parse_args()
     if args.action in ('serve', 'develop'):
@@ -163,6 +242,10 @@ def main():
         if not args.source:
             parser.error('Falta el directorio de origen')
         import_data(args.source)
+    elif args.action == 'restore':
+        if not args.source:
+            parser.error('Falta el archivo de respaldo .tar.gz')
+        restore_backup(args.source)
 
 
 if __name__ == '__main__':
