@@ -100,7 +100,7 @@ Repetir el comando reutiliza archivos existentes. Para actualizar la fuente, arc
 ## Servicios y datos persistentes
 
 - `routing`: imagen oficial de Valhalla fijada por digest, dos hilos, sin puerto publicado por defecto. Espera un PBF en `/state/routing` y construye el grafo allí. No descarga datos viales ni reconstruye desde un ejemplo al iniciar. El paquete es diferente en desarrollo y producción.
-- `speech`: Piper 1.3.0 por CPU con dos hilos y dependencias fijadas. Descarga una vez `es_ES-davefx-medium`, su configuración y ficha desde la versión `v1.0.0` de `rhasspy/piper-voices`. Después funciona sin red. Es una voz española; no se presenta como grabación humana o voz chilena personalizada. Los textos y WAV se cachean solo en memoria, con límites.
+- `speech`: Piper 1.3.0 por CPU con dos hilos y dependencias fijadas. Descarga una vez la voz configurada en `QUIBAR_VOICE` (`es_ES-davefx-medium` por defecto), su configuración y ficha desde la versión `v1.0.0` de `rhasspy/piper-voices`. Después funciona sin red. No se presenta como grabación humana o voz chilena personalizada. Los textos y WAV se cachean solo en memoria, con límites.
 - `state`: base, fotos, mapa y `routing/`. `./quibar respaldo` pausa API, limpieza y motor vial para copiar coherentemente estos datos y restaura los servicios que estaban activos. Los grafos previos se conservan en `routing.previous-*`; no se eliminan automáticamente.
 - `voices`: modelo de voz independiente; puede descargarse nuevamente a partir de la versión fijada. Las recomendaciones y las grabaciones de visitantes no se guardan en disco.
 

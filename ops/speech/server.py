@@ -1,7 +1,9 @@
 """Spanish speech runs on CPU; no visitor audio/text is persisted."""
 from collections import OrderedDict
 import io
+import os
 from pathlib import Path
+import re
 from threading import Lock
 from urllib.request import urlretrieve
 import wave
@@ -14,8 +16,32 @@ app = FastAPI(docs_url=None, redoc_url=None)
 lock = Lock()
 voice = None
 cache = OrderedDict()
-MODEL = 'es_ES-davefx-medium'
+DEFAULT_VOICE = 'es_ES-davefx-medium'
+PIPER_VOICES_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0'
+VOICE_PATTERN = re.compile(
+    r'^(?P<lang>[a-z]{2,3})_(?P<region>[A-Z]{2})-(?P<name>[A-Za-z0-9_]+)-(?P<quality>x_low|low|medium|high)$'
+)
 ROOT = Path('/models')
+
+
+def resolve_voice(raw: str | None = None) -> tuple[str, str]:
+    value = os.environ.get('QUIBAR_VOICE', '') if raw is None else raw
+    model = value.strip() or DEFAULT_VOICE
+    match = VOICE_PATTERN.fullmatch(model)
+    if not match:
+        raise ValueError(
+            f'Voz Piper no válida: {model!r}. Formato esperado: <idioma>_<REGION>-<nombre>-<calidad>'
+        )
+    lang = match.group('lang')
+    locale = f"{lang}_{match.group('region')}"
+    name = match.group('name')
+    quality = match.group('quality')
+    base = f'{PIPER_VOICES_BASE}/{lang}/{locale}/{name}/{quality}/'
+    return model, base
+
+
+def current_voice_name() -> str:
+    return os.environ.get('QUIBAR_VOICE', '').strip() or DEFAULT_VOICE
 
 
 def prepare():
@@ -24,23 +50,25 @@ def prepare():
     from piper.voice import ESPEAK_DATA_DIR
     import onnxruntime
     import json
+    model, base = resolve_voice()
     onnxruntime.disable_telemetry_events()
     ROOT.mkdir(parents=True, exist_ok=True)
-    base = 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/es/es_ES/davefx/medium/'
     for suffix in ('.onnx', '.onnx.json'):
-        target = ROOT / (MODEL + suffix)
+        target = ROOT / (model + suffix)
         if not target.exists():
             temporary = target.with_suffix(target.suffix + '.part')
             urlretrieve(base + target.name, temporary)
             temporary.replace(target)
-    card = ROOT / 'MODEL_CARD'
+    card = ROOT / f'{model}.MODEL_CARD'
     if not card.exists():
-        urlretrieve(base + 'MODEL_CARD', card)
+        temporary = card.with_suffix(card.suffix + '.part')
+        urlretrieve(base + 'MODEL_CARD', temporary)
+        temporary.replace(card)
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = 2
     options.inter_op_num_threads = 1
-    return PiperVoice(config=PiperConfig.from_dict(json.loads((ROOT / (MODEL + '.onnx.json')).read_text())),
-                      session=onnxruntime.InferenceSession(str(ROOT / (MODEL + '.onnx')), sess_options=options,
+    return PiperVoice(config=PiperConfig.from_dict(json.loads((ROOT / (model + '.onnx.json')).read_text())),
+                      session=onnxruntime.InferenceSession(str(ROOT / (model + '.onnx')), sess_options=options,
                                                          providers=['CPUExecutionProvider']),
                       espeak_data_dir=Path(ESPEAK_DATA_DIR))
 
@@ -51,7 +79,7 @@ class Speech(BaseModel):
 
 @app.get('/health')
 def health():
-    return {'ready': voice is not None, 'voice': MODEL}
+    return {'ready': voice is not None, 'voice': current_voice_name()}
 
 
 @app.post('/')
@@ -81,7 +109,7 @@ if __name__ == '__main__':
         global voice
         try:
             voice = prepare()
-            print('Voz española local preparada', flush=True)
+            print(f'Voz local preparada: {current_voice_name()}', flush=True)
         except Exception as error:
             print(f'No se pudo preparar la voz: {error}. Reinicia speech para reintentar.', flush=True)
     threading.Thread(target=load, daemon=True).start()

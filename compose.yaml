@@ -74,6 +74,8 @@ services:
     build:
       context: .
       dockerfile: ops/speech/Dockerfile
+    environment:
+      QUIBAR_VOICE: ${QUIBAR_VOICE:-es_ES-davefx-medium}
     volumes: [voices:/models]
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
