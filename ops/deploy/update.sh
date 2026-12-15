@@ -63,7 +63,7 @@ rollback() {
   fi
 }
 
-"${dc[@]}" up -d --no-build app maintenance nginx
+"${dc[@]}" up -d --no-build --force-recreate app maintenance nginx
 
 healthy=0
 for _ in $(seq 1 30); do
